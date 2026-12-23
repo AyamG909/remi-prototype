@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIT Generator v0 (early prototype)</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4e5f">
+<style>
+  :root { --ink:#16252b; --muted:#5b6b72; --bg:#f6f4ef; --card:#fff; --accent:#1f4e5f; --hi:#c2410c; --lo:#1f4e5f; --line:#d9d5ca; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Noto Sans Devanagari','Nirmala UI','Mangal',system-ui,sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.3rem; margin:4px 0 2px; }
+  .sub { color:var(--muted); font-size:.9rem; margin:0 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  textarea { width:100%; font:inherit; font-size:1.5rem; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
+  button { font:inherit; font-size:1.1rem; padding:12px 18px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; min-height:48px; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .msg { color:#9a3412; margin-top:8px; min-height:1.4em; }
+  .words { display:flex; flex-wrap:wrap; gap:6px 22px; margin:6px 0; }
+  .word { display:flex; gap:6px; }
+  .syl { text-align:center; min-width:62px; padding:6px 4px; border-radius:10px; border:2px solid transparent; cursor:pointer; user-select:none; background:#fafaf7; }
+  .syl .hand { height:22px; font-size:1.2rem; opacity:0; }
+  .syl .dev { font-size:2rem; line-height:1.2; }
+  .syl .tr { font-size:.85rem; color:var(--muted); }
+  .syl .mark { font-weight:700; font-size:1.05rem; }
+  .syl .note { font-size:.85rem; color:var(--muted); }
+  .syl.H .mark { color:var(--hi); } .syl.L .mark { color:var(--lo); }
+  .syl.H { background:#fff4ec; }
+  .syl.now { border-color:var(--accent); } .syl.now .hand { opacity:1; transform:scale(1.35); }
+  .chart { width:100%; height:80px; display:block; }
+  .ctl { display:grid; grid-template-columns: 1fr auto; gap:2px 12px; align-items:center; margin:8px 0; }
+  .ctl label { font-size:1rem; } .ctl output { font-weight:700; min-width:5.5em; text-align:right; }
+  .ctl input[type=range] { grid-column:1 / -1; width:100%; }
+  select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); }
+  ul { list-style:none; padding:0; margin:0; } li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
+  li span { flex:1; font-size:1.3rem; } li button { min-height:38px; padding:6px 12px; font-size:.95rem; }
+  .small { font-size:.85rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>MIT Generator <span class="small">v0 · early prototype</span></h1>
+  <p class="sub">चिकित्सक की देखरेख में अभ्यास का साधन · A practice aid supervised by a therapist. Nothing is recorded; phrases stay on this device.</p>
+
+  <div class="card">
+    <textarea id="phrase" rows="2" lang="hi" placeholder="मुझे पानी चाहिए" aria-label="Hindi phrase"></textarea>
+    <div class="row">
+      <button id="convert">बदलें · Convert</button>
+      <button id="demo" class="secondary">डेमो · Demo</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <div class="words" id="words"></div>
+    <svg class="chart" id="chart" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="row">
+      <button id="play">▶ चलाएँ · Play</button>
+      <button id="stop" class="secondary">■ रोकें · Stop</button>
+      <button id="save" class="secondary">सहेजें · Save</button>
+    </div>
+    <p class="small">किसी अक्षर को छूकर ऊँचा/नीचा बदलें · Tap a syllable to flip it between high and low.</p>
+  </div>
+
+  <div class="card">
+    <div class="ctl"><label for="speed">गति · Speed (syllables/sec)</label><output id="speedV"></output>
+      <input type="range" id="speed" min="0.5" max="1.5" step="0.1" value="1"></div>
+    <div class="ctl"><label for="low">नीचा स्वर · Low note</label><output id="lowV"></output>
+      <input type="range" id="low" min="130" max="330" step="1" value="220"></div>
+    <div class="ctl"><label for="interval">अंतर · Interval (semitones)</label><output id="intervalV"></output>
+      <input type="range" id="interval" min="2" max="5" step="1" value="3"></div>
+    <div class="row">
+      <label for="tie">बराबरी · Tie rule</label>
+      <select id="tie"><option value="leftmost">leftmost</option><option value="rightmost">rightmost</option></select>
+      <label for="mode">ध्वनि · Sound</label>
+      <select id="mode">
+        <option value="both">voice + soft tone</option>
+        <option value="voice">voice only</option>
+        <option value="tone">tone only</option>
+      </select>
+    </div>
+    <div class="row"><label><input type="checkbox" id="fw"> छोटे शब्द (है, को, का…) हमेशा नीचे · Short function words always low</label></div>
+    <p class="small" id="voiceInfo"></p>
+  </div>
+
+  <div class="card">
+    <strong>सहेजे वाक्य · Saved phrases</strong>
+    <ul id="saved"></ul>
+  </div>
+</main>
+
+<script type="module">
+import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES, DEFAULTS } from './engine.js';
+
+const $ = (id) => document.getElementById(id);
+let current = null;   // { words, settings }
+let timeline = [];
+let timers = [];
+let ctx = null;
+let playing = false;
+
+function settings() {
+  return {
+    lowHz: +$('low').value, intervalSemitones: +$('interval').value,
+    syllablesPerSecond: +$('speed').value, tieRule: $('tie').value, functionWordsLow: $('fw').checked,
+  };
+}
+function updateLabels() {
+  $('speedV').textContent = (+$('speed').value).toFixed(1) + '/s';
+  $('lowV').textContent = $('low').value + ' Hz (' + noteName(+$('low').value) + ')';
+  $('intervalV').textContent = $('interval').value + ' st';
+}
+
+function convert() {
+  stop();
+  const r = phraseToMelody($('phrase').value, settings());
+  if (!r.ok) {
+    $('msg').textContent = ERROR_MESSAGES[r.error].hi + ' ' + ERROR_MESSAGES[r.error].en;
+    $('result').hidden = true; current = null; return;
+  }
+  $('msg').textContent = '';
+  current = { words: r.words, settings: r.settings };
+  render();
+}
+
+function render() {
+  timeline = buildTimeline(current.words, settings());
+  const box = $('words'); box.innerHTML = '';
+  let i = 0;
+  current.words.forEach((w) => {
+    const wd = document.createElement('div'); wd.className = 'word';
+    w.syllables.forEach((s) => {
+      const idx = i++, t = timeline[idx];
+      const el = document.createElement('div');
+      el.className = 'syl ' + s.pitch; el.dataset.idx = idx;
+      el.innerHTML = `<div class="hand">✋</div><div class="dev">${s.text}</div><div class="tr">${s.translit}</div>` +
+        `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${t.note}</div>`;
+      el.addEventListener('click', () => { s.pitch = s.pitch === 'H' ? 'L' : 'H'; render(); });
+      wd.appendChild(el);
+    });
+    box.appendChild(wd);
+  });
+  drawChart();
+  $('result').hidden = false;
+}
+
+function drawChart() {
+  const n = timeline.length, W = 600, step = W / n;
+  const y = (p) => (p === 'H' ? 18 : 62);
+  let svg = `<line x1="0" y1="18" x2="${W}" y2="18" stroke="#e5d6cc" stroke-dasharray="4"/><line x1="0" y1="62" x2="${W}" y2="62" stroke="#cfdde2" stroke-dasharray="4"/>`;
+  const pts = timeline.map((t, k) => [step * k + step / 2, y(t.pitch)]);
+  svg += `<polyline fill="none" stroke="#1f4e5f" stroke-width="2" points="${pts.map((p) => p.join(',')).join(' ')}"/>`;
+  pts.forEach((p, k) => { svg += `<circle id="dot${k}" cx="${p[0]}" cy="${p[1]}" r="7" fill="${timeline[k].pitch === 'H' ? '#c2410c' : '#1f4e5f'}"/>`; });
+  $('chart').innerHTML = svg;
+}
+
+// ---- sound -----------------------------------------------------------------
+function tone(freq, startSec, durSec) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.value = freq;
+  const vol = $('mode').value === 'tone' ? 0.25 : 0.08;
+  g.gain.setValueAtTime(0, startSec);
+  g.gain.linearRampToValueAtTime(vol, startSec + 0.03);
+  g.gain.setValueAtTime(vol, startSec + durSec * 0.8);
+  g.gain.linearRampToValueAtTime(0, startSec + durSec * 0.95);
+  o.connect(g).connect(ctx.destination); o.start(startSec); o.stop(startSec + durSec);
+}
+
+let hindiVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) { $('voiceInfo').textContent = 'इस ब्राउज़र में आवाज़ उपलब्ध नहीं है; केवल स्वर बजेगा. · No voice in this browser; tone only.'; return; }
+  const vs = speechSynthesis.getVoices();
+  hindiVoice = vs.find((v) => /^hi/i.test(v.lang)) || null;
+  $('voiceInfo').textContent = hindiVoice
+    ? `Voice: ${hindiVoice.name} (${hindiVoice.lang}). Pitch control is crude and differs between phones; this is only a test of option A.`
+    : 'No Hindi voice found on this device. Tone only will play. Install a Hindi voice in the phone settings to test the voice.';
+}
+if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } else pickVoice();
+
+function speak(text, pitchHigh, durMs) {
+  if (!hindiVoice) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = hindiVoice; u.lang = hindiVoice.lang;
+  const ratio = Math.pow(2, +$('interval').value / 12);
+  u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
+  u.rate = Math.max(0.5, Math.min(1.4, 1.1 / (durMs / 1000)));
+  speechSynthesis.speak(u);
+}
+
+function play() {
+  if (!current) return;
+  stop();
+  timeline = buildTimeline(current.words, settings());
+  const mode = $('mode').value;
+  playing = true;
+  if (mode !== 'voice') {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime + 0.05;
+    timeline.forEach((t) => tone(t.freqHz, t0 + t.startMs / 1000, t.durMs / 1000));
+  }
+  timeline.forEach((t, k) => {
+    timers.push(setTimeout(() => {
+      document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
+      const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
+      if (mode !== 'tone') speak(t.text, t.pitch === 'H', t.durMs);
+    }, t.startMs));
+    timers.push(setTimeout(() => { const dot = $('dot' + k); if (dot) dot.setAttribute('r', 7); }, t.startMs + t.durMs - 50));
+  });
+  const end = timeline[timeline.length - 1];
+  timers.push(setTimeout(stop, end.startMs + end.durMs + 100));
+}
+
+function stop() {
+  timers.forEach(clearTimeout); timers = [];
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now'));
+  if (ctx && playing) { ctx.close(); ctx = null; }
+  playing = false;
+}
+
+// ---- saved phrases -----------------------------------------------------------
+const KEY = 'mitgen.saved.v0';
+function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
+function storeSaved(a) { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { $('msg').textContent = 'Could not save on this device.'; } }
+function renderSaved() {
+  const ul = $('saved'); ul.innerHTML = '';
+  loadSaved().forEach((p, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span lang="hi">${p.replace(/</g, '&lt;')}</span>`;
+    const open = document.createElement('button'); open.textContent = 'खोलें';
+    open.onclick = () => { $('phrase').value = p; convert(); };
+    const del = document.createElement('button'); del.className = 'secondary'; del.textContent = 'हटाएँ';
+    del.onclick = () => { const a = loadSaved(); a.splice(i, 1); storeSaved(a); renderSaved(); };
+    li.append(open, del); ul.appendChild(li);
+  });
+}
+
+$('convert').onclick = convert;
+$('demo').onclick = () => { $('phrase').value = 'मुझे पानी चाहिए'; convert(); play(); };
+$('play').onclick = play;
+$('stop').onclick = stop;
+$('save').onclick = () => {
+  const p = $('phrase').value.trim(); if (!p || !current) return;
+  const a = loadSaved(); if (!a.includes(p)) a.unshift(p); storeSaved(a); renderSaved();
+};
+['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
+  updateLabels(); if (current) { const keep = current; convert(); void keep; }
+}));
+updateLabels(); renderSaved();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

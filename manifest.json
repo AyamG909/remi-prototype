@@ -1,0 +1,9 @@
+{
+  "name": "MIT Generator v0",
+  "short_name": "MIT Gen",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#1f4e5f",
+  "lang": "hi"
+}
