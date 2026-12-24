@@ -1,4 +1,4 @@
-const CACHE = 'mitgen-v0.8';
+const CACHE = 'mitgen-v0.9';
 const FILES = ['./', './index.html', './engine.js', './manifest.json', './steps.json'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); });

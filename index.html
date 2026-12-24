@@ -48,6 +48,7 @@
   body.patient .therapistOnly, body.patient .syl .tr, body.patient .syl .note { display:none; }
   body.patient .words { justify-content:center; } body.patient .syl { cursor:default; min-width:76px; }
   body.patient .syl .dev { font-size:2.6rem; } body.patient .syl .hand { height:32px; font-size:1.6rem; }
+  body.patient #silent { font-size:1.1rem; text-align:center; }
   body.patient #play { width:100%; font-size:1.8rem; min-height:96px; }
   #practised { width:100%; font-size:1.4rem; min-height:72px; margin-top:14px; }
   #today { text-align:center; font-size:1.2rem; margin:10px 0 0; }
@@ -105,6 +106,16 @@
       <button id="stop" class="secondary therapistOnly">■ रोकें · Stop</button>
       <button id="save" class="secondary therapistOnly">सहेजें · Save</button>
     </div>
+    <div class="therapistOnly">
+      <div class="row"><label for="fade">Fade level</label>
+        <select id="fade">
+          <option value="full">1. Full melody</option>
+          <option value="half">2. Half the interval</option>
+          <option value="text">3. Text only, no sound</option>
+        </select></div>
+      <p class="small">The level belongs to this phrase. Press Save to keep it.</p>
+    </div>
+    <p id="silent" class="small" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
     <div class="msg therapistOnly" id="saveMsg" role="status"></div>
     <button id="practised" class="secondary patientOnly">✓ मैंने अभ्यास किया · I practised</button>
     <p id="today" class="patientOnly" role="status"></p>
@@ -182,7 +193,7 @@
 import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES, DEFAULTS } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
-let current = null;   // { text, words }
+let current = null;   // { text, words, fade }
 let timeline = [];
 let timers = [];
 let ctx = null;
@@ -194,19 +205,26 @@ function settings() {
     syllablesPerSecond: +$('speed').value, tieRule: $('tie').value, functionWordsLow: $('fw').checked,
   };
 }
+// The settings used for playing. Fade level 2 halves the gap between the two notes.
+function playSettings() {
+  const s = settings();
+  if (current && current.fade === 'half') s.intervalSemitones /= 2;
+  return s;
+}
 function updateLabels() {
   $('speedV').textContent = (+$('speed').value).toFixed(1) + '/s';
   $('lowV').textContent = $('low').value + ' Hz (' + noteName(+$('low').value) + ')';
   $('intervalV').textContent = $('interval').value + ' st';
 }
 
-function convert() { build($('phrase').value, []); }
+// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level.
+function convert() { build($('phrase').value, [], editing !== null && current ? current.fade : 'full'); }
 
 // The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
 function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
 
 // Turn text into a melody, then put back any notes flipped by hand.
-function build(text, flips) {
+function build(text, flips, fade) {
   stop(); $('saveMsg').textContent = '';
   const r = phraseToMelody(text, settings());
   if (!r.ok) {
@@ -217,12 +235,12 @@ function build(text, flips) {
   const all = r.words.flatMap((w) => w.syllables);
   // If the engine now splits this phrase differently, old flips would land on the wrong syllables: skip them.
   if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
-  current = { text, words: r.words };
+  current = { text, words: r.words, fade: fade || 'full' };
   render();
 }
 
 function render() {
-  timeline = buildTimeline(current.words, settings());
+  timeline = buildTimeline(current.words, playSettings());
   const box = $('words'); box.innerHTML = '';
   let i = 0;
   current.words.forEach((w) => {
@@ -244,6 +262,7 @@ function render() {
     box.appendChild(wd);
   });
   drawChart();
+  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text';
   $('result').hidden = false;
 }
 
@@ -286,7 +305,7 @@ let utterance = null; // kept here because some browsers lose the events otherwi
 function speak(text, pitchHigh, rate, onStart, onEnd) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = hindiVoice; u.lang = hindiVoice.lang;
-  const ratio = Math.pow(2, +$('interval').value / 12);
+  const ratio = Math.pow(2, playSettings().intervalSemitones / 12);
   u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
   u.rate = rate;
   u.onstart = onStart; u.onend = onEnd; u.onerror = onEnd;
@@ -303,11 +322,13 @@ let voiceLag = 0; // how long this voice took to start last time (ms); we ask th
 function play() {
   if (!current) return;
   stop();
-  timeline = buildTimeline(current.words, settings());
+  timeline = buildTimeline(current.words, playSettings());
   const mode = $('mode').value, mine = run;
-  const useVoice = mode !== 'tone' && hindiVoice;
+  const silent = current.fade === 'text'; // fade level 3: only the tap marks move
+  const useVoice = !silent && mode !== 'tone' && hindiVoice;
+  const useTone = !silent && mode !== 'voice';
   playing = true;
-  if (mode !== 'voice') {
+  if (useTone) {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
   }
@@ -320,7 +341,7 @@ function play() {
     const t = timeline[k], began = performance.now();
     document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
     const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
-    if (mode !== 'voice') tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
+    if (useTone) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
     later(() => { const d = $('dot' + k); if (d) d.setAttribute('r', 7); }, t.durMs - 50);
     const next = () => (k + 1 < timeline.length ? prepare(k + 1) : later(stop, began + t.durMs + 100 - performance.now()));
     const speaksNext = speaksAt(k + 1), last = k + 1 === timeline.length;
@@ -377,7 +398,8 @@ const PACK_KEY = 'mitgen.packs.v0';
 const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
 
 function changedPacks() { return read(PACK_KEY) || {}; }
-// A pack is a list of { text, flips }. flips is empty if no note was flipped by hand.
+// A pack is a list of { text, flips, fade }. flips is empty if no note was flipped by hand.
+// fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
 function loadPack(id) {
   const plain = (list) => list.map((text) => ({ text, flips: [] }));
   return changedPacks()[id] || plain(id === 'mine' ? read(OLD_SAVED_KEY) || [] : STARTER[id]);
@@ -388,14 +410,18 @@ function storePack(id, list) {
 }
 
 let editing = null; // the text of the phrase being edited, if any
-function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips); scrollTo(0, 0); }
+function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade); scrollTo(0, 0); }
 
 function renderSaved() {
   const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
   if (!list.length) ul.append(make('li', 'No phrases here yet.', 'small'));
   list.forEach((p, i) => {
     const li = make('li'), text = make('span', p.text); text.lang = 'hi'; li.append(text);
-    if (p.flips.some(Boolean)) li.append(make('small', 'notes changed', 'small'));
+    const tags = [];
+    if (p.flips.some(Boolean)) tags.push('notes changed');
+    if (p.fade === 'half') tags.push('fade level 2');
+    if (p.fade === 'text') tags.push('fade level 3');
+    if (tags.length) li.append(make('small', tags.join(', '), 'small'));
     const open = make('button', 'खोलें');
     open.onclick = () => { editing = null; openPhrase(p); };
     const edit = make('button', 'Edit', 'secondary');
@@ -414,7 +440,7 @@ function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
   if (!current) return;                                          // not a phrase we can use: convert() has said why
   const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
-  const phrase = { text, flips: flips.some(Boolean) ? flips : [] };
+  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade };
   let list = loadPack(id);
   let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
   if (at < 0) at = list.findIndex((p) => p.text === text);
@@ -543,7 +569,7 @@ function showPatient() { document.body.classList.add('patient'); showToday(); sc
 function openPatient() {
   stop();
   // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
-  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), settings: settings(), mode: $('mode').value });
+  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, settings: settings(), mode: $('mode').value });
   showPatient();
 }
 $('toPatient').onclick = () => {
@@ -565,7 +591,7 @@ function restoreView() {
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
   if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
-  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips);
+  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade);
   if (current) showPatient();
 }
 
@@ -642,10 +668,11 @@ $('continue').onclick = () => {
 $('convert').onclick = convert;
 $('demo').onclick = () => { editing = null; $('phrase').value = 'मुझे पानी चाहिए'; convert(); play(); };
 $('play').onclick = play;
+$('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
 $('stop').onclick = stop;
 $('save').onclick = savePhrase;
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
-  updateLabels(); if (current) build(current.text, flippedNotes()); // keep the therapist's flipped notes
+  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade); // keep the therapist's flipped notes
 }));
 updateLabels(); renderSaved(); showToday(); restoreView();
 
