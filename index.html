@@ -53,10 +53,25 @@
   dialog { border:1px solid var(--line); border-radius:12px; padding:18px; max-width:340px; color:var(--ink); }
   dialog::backdrop { background:rgba(0,0,0,.45); }
   #pinInput { width:100%; font:inherit; font-size:1.8rem; letter-spacing:.4em; text-align:center; padding:8px; -webkit-text-security:disc; }
+  /* First-run screen: shown instead of the app until Continue is pressed. */
+  #consent { display:none; max-width:560px; margin:0 auto; padding:12vh 20px 20px; font-size:1.35rem; }
+  .firstRun #consent { display:block; } .firstRun main { display:none; }
+  #consent button { width:100%; font-size:1.4rem; min-height:72px; margin-top:16px; }
   .small { font-size:.85rem; color:var(--muted); }
 </style>
 </head>
 <body>
+<script>
+  // Runs before the page is drawn, so the app never flashes up behind the first-run screen.
+  try { if (!localStorage.getItem('mitgen.consent.v0')) document.documentElement.classList.add('firstRun'); }
+  catch { document.documentElement.classList.add('firstRun'); }
+</script>
+<section id="consent">
+  <h1>MIT Generator <span class="small">early prototype</span></h1>
+  <p lang="hi">यह चिकित्सक की देखरेख में अभ्यास का साधन है। कुछ भी रिकॉर्ड नहीं किया जाता। आपका डेटा इसी डिवाइस पर रहता है।</p>
+  <p lang="en">A practice aid supervised by a therapist. Nothing is recorded. Your data stays on this device.</p>
+  <button id="continue">आगे बढ़ें · Continue</button>
+</section>
 <main>
   <h1>MIT Generator <span class="small">v0 · early prototype</span></h1>
   <p class="sub">चिकित्सक की देखरेख में अभ्यास का साधन · A practice aid supervised by a therapist. Nothing is recorded; phrases stay on this device.</p>
@@ -495,6 +510,12 @@ $('practised').onclick = () => {
   const step = progress ? progress.stepId : 'none';
   day[step] = (day[step] || 0) + 1;
   if (write(LOG_KEY, log)) showToday(); else $('today').textContent = 'Could not save on this device.';
+};
+
+// ---- first-run screen ------------------------------------------------------------
+$('continue').onclick = () => {
+  write('mitgen.consent.v0', true); // remembered on this device, so it is shown only once
+  document.documentElement.classList.remove('firstRun'); scrollTo(0, 0);
 };
 
 $('convert').onclick = convert;
