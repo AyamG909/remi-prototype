@@ -38,6 +38,9 @@
   select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); }
   ul { list-style:none; padding:0; margin:0; } li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
   li span { flex:1; font-size:1.3rem; } li button { min-height:38px; padding:6px 12px; font-size:.95rem; }
+  #steps h2 { font-size:1.1rem; margin:0 0 6px; } #steps h3 { font-size:1.1rem; margin:10px 0 2px; } #steps p { margin:4px 0; }
+  .crit { display:flex; gap:10px; align-items:center; min-height:44px; } .crit input { width:22px; height:22px; flex:none; }
+  .warn { color:#9a3412; font-weight:700; }
   .small { font-size:.85rem; color:var(--muted); }
 </style>
 </head>
@@ -79,6 +82,7 @@
       <label for="mode">ध्वनि · Sound</label>
       <select id="mode">
         <option value="both">voice + soft tone</option>
+        <option value="words">whole words + soft tone</option>
         <option value="voice">voice only</option>
         <option value="tone">tone only</option>
       </select>
@@ -90,6 +94,11 @@
   <div class="card">
     <strong>सहेजे वाक्य · Saved phrases</strong>
     <ul id="saved"></ul>
+  </div>
+
+  <div class="card" id="steps">
+    <h2>Practice step (for the therapist)</h2>
+    <div id="stepBody">Loading steps…</div>
   </div>
 </main>
 
@@ -181,13 +190,14 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } else pickVoice();
 
-function speak(text, pitchHigh, durMs) {
+// Say one piece of text: either one syllable or one whole word.
+function speak(text, pitchHigh, rate) {
   if (!hindiVoice) return;
   const u = new SpeechSynthesisUtterance(text);
   u.voice = hindiVoice; u.lang = hindiVoice.lang;
   const ratio = Math.pow(2, +$('interval').value / 12);
   u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
-  u.rate = Math.max(0.5, Math.min(1.4, 1.1 / (durMs / 1000)));
+  u.rate = rate;
   speechSynthesis.speak(u);
 }
 
@@ -207,7 +217,13 @@ function play() {
     timers.push(setTimeout(() => {
       document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
       const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
-      if (mode !== 'tone') speak(t.text, t.pitch === 'H', t.durMs);
+      if (mode === 'words') {
+        // Say the whole word once, on its first beat. The tone carries the high and low notes.
+        const firstBeat = k === 0 || timeline[k - 1].word !== t.word;
+        if (firstBeat) speak(current.words[t.word].text, false, Math.max(0.5, Math.min(1, 0.7 * +$('speed').value)));
+      } else if (mode !== 'tone') {
+        speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))));
+      }
     }, t.startMs));
     timers.push(setTimeout(() => { const dot = $('dot' + k); if (dot) dot.setAttribute('r', 7); }, t.startMs + t.durMs - 50));
   });
@@ -239,6 +255,75 @@ function renderSaved() {
     li.append(open, del); ul.appendChild(li);
   });
 }
+
+// ---- practice steps ------------------------------------------------------------
+// The steps live in steps.json, so the real ones can replace the placeholders without
+// touching this code. Give real steps new ids, so old progress is not carried over.
+// Progress on this device: { stepId, ticked: [text of each ticked criterion] }.
+const STEP_KEY = 'mitgen.step.v0';
+let stepFile = null;
+let progress = null;
+
+function saveProgress() {
+  try { localStorage.setItem(STEP_KEY, JSON.stringify(progress)); }
+  catch { $('msg').textContent = 'Could not save on this device.'; }
+}
+function goToStep(id) { progress = { stepId: id, ticked: [] }; saveProgress(); renderSteps(); }
+
+// Small helper: make an element with text (textContent, so text is never run as HTML).
+function make(tag, text, cls) {
+  const el = document.createElement(tag); el.textContent = text || ''; if (cls) el.className = cls; return el;
+}
+
+function renderSteps() {
+  const box = $('stepBody'); box.innerHTML = '';
+  if (stepFile.placeholder) box.append(make('p', 'PLACEHOLDER steps only. Not real MIT steps. Do not use with patients.', 'warn'));
+  const steps = stepFile.steps;
+  const at = progress ? steps.findIndex((s) => s.id === progress.stepId) : -1;
+
+  // Nothing chosen yet: the therapist picks the starting step.
+  if (at < 0) {
+    const row = make('div', '', 'row'), pick = make('select'), start = make('button', 'Set starting step');
+    pick.setAttribute('aria-label', 'Starting step');
+    steps.forEach((s) => { const o = make('option', s.name); o.value = s.id; pick.append(o); });
+    start.onclick = () => goToStep(pick.value);
+    row.append(pick, start); box.append(row); return;
+  }
+
+  const step = steps[at];
+  box.append(make('p', `Step ${at + 1} of ${steps.length}`, 'small'), make('h3', step.name), make('p', step.description));
+  const up = make('button', at === steps.length - 1 ? 'Last step' : 'Move up one step');
+  // Every criterion must be ticked. A step with no criteria stays locked.
+  const allTicked = () => step.criteria.length > 0 && step.criteria.every((c) => progress.ticked.includes(c));
+  const updateUp = () => { up.disabled = at === steps.length - 1 || !allTicked(); };
+  step.criteria.forEach((c) => {
+    const label = make('label', '', 'crit'), tick = make('input');
+    tick.type = 'checkbox'; tick.checked = progress.ticked.includes(c);
+    tick.onchange = () => {
+      progress.ticked = progress.ticked.filter((x) => x !== c);
+      if (tick.checked) progress.ticked.push(c);
+      saveProgress(); updateUp();
+    };
+    label.append(tick, make('span', c)); box.append(label);
+  });
+  up.onclick = () => { if (allTicked() && steps[at + 1]) goToStep(steps[at + 1].id); };
+  const again = make('button', 'Choose starting step again', 'secondary');
+  again.onclick = () => {
+    if (!confirm('Clear this step and its ticks, and choose a starting step again?')) return;
+    progress = null; saveProgress(); renderSteps();
+  };
+  const row = make('div', '', 'row'); row.append(up, again); box.append(row); updateUp();
+}
+
+async function loadSteps() {
+  try {
+    stepFile = await (await fetch('steps.json')).json();
+    try { progress = JSON.parse(localStorage.getItem(STEP_KEY)); } catch { progress = null; }
+    if (!progress || !Array.isArray(progress.ticked)) progress = null;
+    renderSteps();
+  } catch { $('stepBody').textContent = 'Could not load the steps file.'; }
+}
+loadSteps();
 
 $('convert').onclick = convert;
 $('demo').onclick = () => { $('phrase').value = 'मुझे पानी चाहिए'; convert(); play(); };

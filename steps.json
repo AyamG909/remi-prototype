@@ -1,0 +1,77 @@
+{
+  "placeholder": true,
+  "steps": [
+    {
+      "id": "placeholder-1",
+      "name": "PLACEHOLDER step 1",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 1",
+        "PLACEHOLDER criterion B for step 1"
+      ]
+    },
+    {
+      "id": "placeholder-2",
+      "name": "PLACEHOLDER step 2",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 2",
+        "PLACEHOLDER criterion B for step 2"
+      ]
+    },
+    {
+      "id": "placeholder-3",
+      "name": "PLACEHOLDER step 3",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 3",
+        "PLACEHOLDER criterion B for step 3"
+      ]
+    },
+    {
+      "id": "placeholder-4",
+      "name": "PLACEHOLDER step 4",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 4",
+        "PLACEHOLDER criterion B for step 4"
+      ]
+    },
+    {
+      "id": "placeholder-5",
+      "name": "PLACEHOLDER step 5",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 5",
+        "PLACEHOLDER criterion B for step 5"
+      ]
+    },
+    {
+      "id": "placeholder-6",
+      "name": "PLACEHOLDER step 6",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 6",
+        "PLACEHOLDER criterion B for step 6"
+      ]
+    },
+    {
+      "id": "placeholder-7",
+      "name": "PLACEHOLDER step 7",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 7",
+        "PLACEHOLDER criterion B for step 7"
+      ]
+    },
+    {
+      "id": "placeholder-8",
+      "name": "PLACEHOLDER step 8",
+      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
+      "criteria": [
+        "PLACEHOLDER criterion A for step 8",
+        "PLACEHOLDER criterion B for step 8"
+      ]
+    }
+  ]
+}
