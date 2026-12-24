@@ -106,7 +106,6 @@
       <label for="mode">ध्वनि · Sound</label>
       <select id="mode">
         <option value="both">voice + soft tone</option>
-        <option value="words">whole words + soft tone</option>
         <option value="voice">voice only</option>
         <option value="tone">tone only</option>
       </select>
@@ -238,7 +237,7 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } else pickVoice();
 
-// Say one piece of text: either one syllable or one whole word.
+// Say one syllable.
 // onStart runs when the voice really begins, onEnd when it finishes.
 let utterance = null; // kept here because some browsers lose the events otherwise
 function speak(text, pitchHigh, rate, onStart, onEnd) {
@@ -270,8 +269,7 @@ function play() {
     if (ctx.state === 'suspended') ctx.resume();
   }
   const later = (fn, ms) => timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
-  // Does this beat start a new piece of speech? Every syllable does, or only the first one of a word.
-  const speaksAt = (k) => useVoice && k < timeline.length && (mode !== 'words' || k === 0 || timeline[k - 1].word !== timeline[k].word);
+  const speaksAt = (k) => useVoice && k < timeline.length; // is there a syllable to say on beat k?
   let voiceBusy = false, whenVoiceEnds = null;
 
   // Show the tap mark and sound the tone for beat k, then line up the next beat.
@@ -305,8 +303,7 @@ function play() {
       start();
     };
     voiceBusy = true;
-    if (mode === 'words') speak(current.words[t.word].text, false, Math.max(0.5, Math.min(1, 0.7 * +$('speed').value)), onStart, end);
-    else speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
+    speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
     // Some phones never report when the voice starts or ends. Then carry on by the clock,
     // and wait less next time.
     later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
@@ -478,6 +475,7 @@ function restoreView() {
   $('speed').value = v.settings.syllablesPerSecond; $('low').value = v.settings.lowHz;
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
+  if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
   updateLabels(); $('phrase').value = v.text; build(v.text, v.flips);
   if (current) showPatient();
 }
