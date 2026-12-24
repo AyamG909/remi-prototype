@@ -106,7 +106,7 @@
 import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES, DEFAULTS } from './engine.js';
 
 const $ = (id) => document.getElementById(id);
-let current = null;   // { words, settings }
+let current = null;   // { text, words }
 let timeline = [];
 let timers = [];
 let ctx = null;
@@ -124,15 +124,22 @@ function updateLabels() {
   $('intervalV').textContent = $('interval').value + ' st';
 }
 
-function convert() {
+function convert() { build($('phrase').value, []); }
+
+// The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
+function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
+
+// Turn text into a melody, then put back any notes flipped by hand.
+function build(text, flips) {
   stop();
-  const r = phraseToMelody($('phrase').value, settings());
+  const r = phraseToMelody(text, settings());
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error].hi + ' ' + ERROR_MESSAGES[r.error].en;
     $('result').hidden = true; current = null; return;
   }
   $('msg').textContent = '';
-  current = { words: r.words, settings: r.settings };
+  r.words.flatMap((w) => w.syllables).forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
+  current = { text, words: r.words };
   render();
 }
 
@@ -148,7 +155,11 @@ function render() {
       el.className = 'syl ' + s.pitch; el.dataset.idx = idx;
       el.innerHTML = `<div class="hand">✋</div><div class="dev">${s.text}</div><div class="tr">${s.translit}</div>` +
         `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${t.note}</div>`;
-      el.addEventListener('click', () => { s.pitch = s.pitch === 'H' ? 'L' : 'H'; render(); });
+      el.addEventListener('click', () => {
+        s.pitch = s.pitch === 'H' ? 'L' : 'H';
+        s.manual = s.manual ? null : s.pitch; // a second tap undoes the flip
+        render();
+      });
       wd.appendChild(el);
     });
     box.appendChild(wd);
@@ -334,7 +345,7 @@ $('save').onclick = () => {
   const a = loadSaved(); if (!a.includes(p)) a.unshift(p); storeSaved(a); renderSaved();
 };
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
-  updateLabels(); if (current) { const keep = current; convert(); void keep; }
+  updateLabels(); if (current) build(current.text, flippedNotes()); // keep the therapist's flipped notes
 }));
 updateLabels(); renderSaved();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
