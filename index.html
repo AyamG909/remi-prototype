@@ -53,6 +53,14 @@
   dialog { border:1px solid var(--line); border-radius:12px; padding:18px; max-width:340px; color:var(--ink); }
   dialog::backdrop { background:rgba(0,0,0,.45); }
   #pinInput { width:100%; font:inherit; font-size:1.8rem; letter-spacing:.4em; text-align:center; padding:8px; -webkit-text-security:disc; }
+  /* Practice log: one bar per day, with the daily target shaded behind. */
+  #logPlot { position:relative; height:150px; display:flex; border-bottom:1px solid var(--muted); margin-top:14px; }
+  #logBand { position:absolute; left:0; right:0; background:#e8eef0; }
+  .day { position:relative; flex:1; } .day:hover .bar { opacity:.8; }
+  .day .bar { position:absolute; bottom:0; left:50%; width:24px; margin-left:-12px; background:var(--accent); border-radius:4px 4px 0 0; }
+  .day .count { position:absolute; left:0; right:0; text-align:center; font-size:.95rem; font-weight:700; line-height:1.3; }
+  #logDays { display:flex; } #logDays span { flex:1; text-align:center; font-size:.8rem; color:var(--muted); line-height:1.25; padding-top:4px; }
+  .swatch { display:inline-block; width:14px; height:14px; background:#e8eef0; border:1px solid var(--line); vertical-align:-2px; }
   /* First-run screen: shown instead of the app until Continue is pressed. */
   #consent { display:none; max-width:560px; margin:0 auto; padding:12vh 20px 20px; font-size:1.35rem; }
   .firstRun #consent { display:block; } .firstRun main { display:none; }
@@ -137,6 +145,16 @@
   <div class="card therapistOnly" id="steps">
     <h2>Practice step (for the therapist)</h2>
     <div id="stepBody">Loading steps…</div>
+  </div>
+
+  <div class="card therapistOnly" id="log">
+    <strong>Practice log</strong>
+    <p id="logToday" style="margin:4px 0"></p>
+    <div id="logPlot" role="img"></div>
+    <div id="logDays" aria-hidden="true"></div>
+    <p class="small"><span class="swatch"></span> Daily target: 5 to 10. Attempts are counted when "I practised" is pressed in the patient view.</p>
+    <div class="row"><button id="csv" class="secondary">Download CSV</button></div>
+    <div class="msg" id="logMsg" role="status"></div>
   </div>
 
   <button id="toTherapist" class="secondary patientOnly">चिकित्सक · Therapist</button>
@@ -495,18 +513,65 @@ function restoreView() {
   if (current) showPatient();
 }
 
-// "I practised": count attempts per day and per step, as { '2026-12-24': { stepId: 3 } }.
-function todayKey() {
-  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+// ---- practice log ------------------------------------------------------------------
+// "I practised" counts attempts per day and per step, as { '2026-12-24': { stepId: 3 } }.
+// No names and no sound: only a date, a step and a number, kept on this device.
+const TARGET = { min: 5, max: 10 }; // attempts per day, from the project plan
+function dayKey(d) {
+  const two = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; // the local date, not UTC
 }
+function attemptsOn(log, key) { return Object.values(log[key] || {}).reduce((a, b) => a + b, 0); }
+
 function showToday() {
-  const day = (read(LOG_KEY) || {})[todayKey()] || {};
-  const n = Object.values(day).reduce((a, b) => a + b, 0);
-  $('today').textContent = `आज: ${n} · Today: ${n}`;
+  const log = read(LOG_KEY) || {}, n = attemptsOn(log, dayKey(new Date()));
+  $('today').textContent = `आज: ${n} (लक्ष्य: ${TARGET.min} से ${TARGET.max}) · Today: ${n} (target: ${TARGET.min} to ${TARGET.max})`;
+  $('logToday').textContent = `Today: ${n} of ${TARGET.min} to ${TARGET.max} attempts`;
+  drawLog(log);
 }
+
+function drawLog(log) {
+  const days = [];
+  for (let back = 6; back >= 0; back--) {
+    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - back);
+    days.push({ d, n: attemptsOn(log, dayKey(d)) });
+  }
+  const top = Math.max(TARGET.max, ...days.map((x) => x.n)) * 1.2; // leave room above for the number
+  const pct = (n) => (n / top) * 100 + '%';
+  const plot = $('logPlot'), names = $('logDays'); plot.innerHTML = ''; names.innerHTML = '';
+  const band = make('div'); band.id = 'logBand';
+  band.style.bottom = pct(TARGET.min); band.style.height = pct(TARGET.max - TARGET.min); plot.append(band);
+  days.forEach(({ d, n }) => {
+    const col = make('div', '', 'day'), bar = make('div', '', 'bar'), count = make('div', String(n), 'count');
+    bar.style.height = pct(n); count.style.bottom = pct(n);
+    col.title = `${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}: ${n} attempts`;
+    col.append(bar, count); plot.append(col);
+    const name = make('span', d.toLocaleDateString('en-GB', { weekday: 'short' }));
+    name.append(make('br'), String(d.getDate())); names.append(name);
+  });
+  plot.setAttribute('aria-label', 'Attempts in the last 7 days. ' + days.map(({ d, n }) => `${dayKey(d)}: ${n}`).join(', '));
+}
+
+// One row per day and step. Opens in Excel or Google Sheets.
+$('csv').onclick = () => {
+  const log = read(LOG_KEY) || {}, rows = [];
+  const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+  Object.keys(log).sort().forEach((date) => Object.entries(log[date]).forEach(([id, n]) => {
+    const step = stepFile && stepFile.steps.find((x) => x.id === id);
+    rows.push([date, n, cell(id === 'none' ? 'No step set' : step ? step.name : id)].join(','));
+  }));
+  $('logMsg').textContent = rows.length ? '' : 'Nothing to download yet.';
+  if (!rows.length) return;
+  // The first character tells Excel that the file is UTF-8, so Hindi shows correctly.
+  const url = URL.createObjectURL(new Blob(['\uFEFFdate,attempts,step\r\n' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  const a = make('a'); a.href = url; a.download = `practice-log-${dayKey(new Date())}.csv`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+// The page may stay open past midnight, so refresh the count when someone comes back to it.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showToday(); });
+
 $('practised').onclick = () => {
-  const log = read(LOG_KEY) || {}, day = log[todayKey()] || (log[todayKey()] = {});
+  const log = read(LOG_KEY) || {}, key = dayKey(new Date()), day = log[key] || (log[key] = {});
   const step = progress ? progress.stepId : 'none';
   day[step] = (day[step] || 0) + 1;
   if (write(LOG_KEY, log)) showToday(); else $('today').textContent = 'Could not save on this device.';
@@ -535,7 +600,7 @@ $('save').onclick = () => {
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
   updateLabels(); if (current) build(current.text, flippedNotes()); // keep the therapist's flipped notes
 }));
-updateLabels(); renderSaved(); restoreView();
+updateLabels(); renderSaved(); showToday(); restoreView();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
