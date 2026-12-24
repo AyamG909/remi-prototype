@@ -1,0 +1,574 @@
+// The app: everything on screen and every sound. The Hindi rules are in engine.js, the menu
+// text is in strings.js, and the practice steps are in steps.json.
+import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES } from './engine.js';
+import { TEXT } from './strings.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---- small helpers ---------------------------------------------------------------
+// Everything saved stays on this device, in the browser's localStorage.
+function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
+
+// Make an element with text (textContent, so text is never run as HTML).
+function make(tag, text, cls) {
+  const el = document.createElement(tag); el.textContent = text || ''; if (cls) el.className = cls; return el;
+}
+
+// Menu language: 'en' or 'hi'. English is the default until a Hindi speaker has checked strings.js.
+const LANG_KEY = 'mitgen.lang.v0';
+let lang = read(LANG_KEY) === 'hi' ? 'hi' : 'en';
+// Look up menu text and fill in parts such as {n}.
+function txt(key, parts = {}) {
+  return TEXT[key][lang === 'hi' ? 1 : 0].replace(/\{(\w+)\}/g, (_, name) => parts[name]);
+}
+
+// ---- the phrase and its melody ---------------------------------------------------
+let current = null;   // { text, words, fade }
+let timeline = [];
+let timers = [];
+let ctx = null;
+let playing = false;
+
+function settings() {
+  return {
+    lowHz: +$('low').value, intervalSemitones: +$('interval').value,
+    syllablesPerSecond: +$('speed').value, tieRule: $('tie').value, functionWordsLow: $('fw').checked,
+  };
+}
+// The settings used for playing. Fade level 2 halves the gap between the two notes.
+function playSettings() {
+  const s = settings();
+  if (current && current.fade === 'half') s.intervalSemitones /= 2;
+  return s;
+}
+function updateLabels() {
+  $('speedV').textContent = (+$('speed').value).toFixed(1) + '/s';
+  $('lowV').textContent = $('low').value + ' Hz (' + noteName(+$('low').value) + ')';
+  $('intervalV').textContent = $('interval').value + ' st';
+}
+
+// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level.
+function convert() { build($('phrase').value, [], editing !== null && current ? current.fade : 'full'); }
+
+// Bring the tune into view; on a phone it can start below the edge of the screen.
+function showResult() { if (current) $('result').scrollIntoView({ block: 'start' }); }
+
+// The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
+function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
+
+// Turn text into a melody, then put back any notes flipped by hand.
+function build(text, flips, fade) {
+  stop(); $('saveMsg').textContent = '';
+  const r = phraseToMelody(text, settings());
+  if (!r.ok) {
+    $('msg').textContent = ERROR_MESSAGES[r.error][lang];
+    $('result').hidden = $('patientCard').hidden = true; current = null; return;
+  }
+  $('msg').textContent = '';
+  const all = r.words.flatMap((w) => w.syllables);
+  // If the engine now splits this phrase differently, old flips would land on the wrong syllables: skip them.
+  if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
+  current = { text, words: r.words, fade: fade || 'full' };
+  render();
+}
+
+// One tile per syllable. A high tile sits higher on the page, so the row draws the tune.
+function tile(s, note) {
+  const el = document.createElement('div');
+  el.className = 'syl ' + s.pitch;
+  el.innerHTML = `<div class="dev">${s.text}</div><div class="tr">${s.translit}</div>` +
+    `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${note}</div><div class="hand">✋</div>`;
+  return el;
+}
+
+function render() {
+  timeline = buildTimeline(current.words, playSettings());
+  const box = $('words'); box.innerHTML = '';
+  let i = 0;
+  current.words.forEach((w) => {
+    const wd = make('div', '', 'word');
+    w.syllables.forEach((s) => {
+      const idx = i++, el = tile(s, timeline[idx].note);
+      el.dataset.idx = idx; el.tabIndex = 0; el.setAttribute('role', 'button');
+      const flip = () => {
+        if (inPatientView() || inDemo()) return; // only the therapist can flip notes
+        s.pitch = s.pitch === 'H' ? 'L' : 'H';
+        s.manual = s.manual ? null : s.pitch; // a second tap undoes the flip
+        stop(); $('saveMsg').textContent = ''; render();
+      };
+      el.onclick = flip;
+      el.onkeydown = (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault(); flip(); $('words').querySelectorAll('.syl')[idx].focus();
+      };
+      wd.append(el);
+    });
+    box.append(wd);
+  });
+  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text';
+  $('result').hidden = $('patientCard').hidden = false;
+}
+
+// ---- sound -----------------------------------------------------------------
+function tone(freq, startSec, durSec) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.value = freq;
+  const vol = $('mode').value === 'tone' ? 0.25 : 0.08;
+  g.gain.setValueAtTime(0, startSec);
+  g.gain.linearRampToValueAtTime(vol, startSec + 0.03);
+  g.gain.setValueAtTime(vol, startSec + durSec * 0.8);
+  g.gain.linearRampToValueAtTime(0, startSec + durSec * 0.95);
+  o.connect(g).connect(ctx.destination); o.start(startSec); o.stop(startSec + durSec);
+}
+
+let hindiVoice = null;
+function pickVoice() {
+  const voices = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
+  hindiVoice = voices.find((v) => /^hi/i.test(v.lang)) || null;
+  $('voiceInfo').textContent = hindiVoice ? txt('voice_found', { name: hindiVoice.name }) : txt('voice_none');
+}
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = pickVoice; // phones load voices late
+
+// Say one syllable.
+// onStart runs when the voice really begins, onEnd when it finishes.
+let utterance = null; // kept here because some browsers lose the events otherwise
+function speak(text, pitchHigh, rate, onStart, onEnd) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = hindiVoice; u.lang = hindiVoice.lang;
+  const ratio = Math.pow(2, playSettings().intervalSemitones / 12);
+  u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
+  u.rate = rate;
+  u.onstart = onStart; u.onend = onEnd; u.onerror = onEnd;
+  utterance = u;
+  speechSynthesis.speak(u);
+}
+
+// Playing. The voice leads: a phone takes a moment to start speaking, so each tone and tap
+// mark waits for the voice to begin. Without a voice, the beats simply follow the clock.
+let run = 0;      // goes up on every play or stop, so late events from an old run are ignored
+let startWait = 1000; // how long to wait for the voice to report that it started (ms)
+let voiceLag = 0; // how long this voice took to start last time (ms); we ask that much earlier
+
+function play() {
+  if (!current) return;
+  stop();
+  timeline = buildTimeline(current.words, playSettings());
+  const mode = $('mode').value, mine = run;
+  const silent = current.fade === 'text'; // fade level 3: only the tap marks move
+  const useVoice = !silent && mode !== 'tone' && hindiVoice;
+  const useTone = !silent && mode !== 'voice';
+  playing = true; document.body.classList.add('playing');
+  if (useTone) {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+  const later = (fn, ms) => timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
+  const speaksAt = (k) => useVoice && k < timeline.length; // is there a syllable to say on beat k?
+  let voiceBusy = false, whenVoiceEnds = null;
+
+  // Show the tap mark and sound the tone for beat k, then line up the next beat.
+  function beat(k) {
+    const t = timeline[k], began = performance.now();
+    document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
+    if (useTone) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
+    const next = () => (k + 1 < timeline.length ? prepare(k + 1) : later(stop, began + t.durMs + 100 - performance.now()));
+    const speaksNext = speaksAt(k + 1), last = k + 1 === timeline.length;
+    later(() => {
+      // Never start new speech, or finish, while the voice is still talking.
+      if (voiceBusy && (speaksNext || last)) whenVoiceEnds = next; else next();
+    }, t.durMs - (speaksNext ? Math.min(voiceLag, t.durMs / 2) : 0));
+  }
+
+  // Ask the voice to speak if needed, and run the beat when it really starts.
+  function prepare(k) {
+    if (!speaksAt(k)) { beat(k); return; }
+    const t = timeline[k], asked = performance.now();
+    let started = false, ended = false;
+    const start = () => { if (started || run !== mine) return; started = true; beat(k); };
+    const end = () => {
+      if (ended || run !== mine) return;
+      ended = true; voiceBusy = false; start();
+      const fn = whenVoiceEnds; whenVoiceEnds = null; if (fn) fn();
+    };
+    const onStart = () => {
+      if (!started && run === mine) { voiceLag = performance.now() - asked; startWait = 1000; }
+      start();
+    };
+    voiceBusy = true;
+    speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
+    // Some phones never report when the voice starts or ends. Then carry on by the clock,
+    // and wait less next time.
+    later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
+    later(end, startWait + t.durMs + 2000);
+  }
+  prepare(0);
+}
+
+function stop() {
+  run++;
+  timers.forEach(clearTimeout); timers = [];
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now'));
+  if (ctx && playing) { ctx.close(); ctx = null; }
+  playing = false; document.body.classList.remove('playing');
+}
+
+// ---- saved phrases and packs ---------------------------------------------------
+// The starter packs are the 20 test phrases. A pack is stored on this device only once it has
+// been changed, so packs nobody has edited pick up any new starter phrases we ship later.
+const STARTER = {
+  family: ['माँ', 'पापा', 'भैया', 'दादी', 'बहन', 'मेरा बेटा आ गया'],
+  needs: ['पानी दो', 'मुझे पानी चाहिए', 'भूख लगी है', 'दवाई दो', 'मुझे बैठना है', 'मुझे नींद आ रही है', 'घर चलो'],
+  greetings: ['नमस्ते', 'धन्यवाद', 'हाँ', 'नहीं', 'कैसे हैं आप', 'मैं ठीक हूँ', 'आज बारिश है'],
+};
+const PACKS = ['mine', 'family', 'needs', 'greetings']; // their names are in strings.js, as pack_mine and so on
+const packName = (id) => txt('pack_' + id);
+const PACK_KEY = 'mitgen.packs.v0';
+const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
+
+function changedPacks() { return read(PACK_KEY) || {}; }
+// A pack is a list of { text, flips, fade }. flips is empty if no note was flipped by hand.
+// fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
+function loadPack(id) {
+  const plain = (list) => list.map((text) => ({ text, flips: [] }));
+  return changedPacks()[id] || plain(id === 'mine' ? read(OLD_SAVED_KEY) || [] : STARTER[id]);
+}
+function storePack(id, list) {
+  if (write(PACK_KEY, { ...changedPacks(), [id]: list })) return true;
+  $('saveMsg').textContent = txt('save_failed'); return false;
+}
+
+let editing = null; // the text of the phrase being edited, if any
+function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade); go('practice'); }
+
+function renderSaved() {
+  const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
+  if (!list.length) ul.append(make('li', txt('pack_empty'), 'small'));
+  list.forEach((p, i) => {
+    const li = make('li'), text = make('span', p.text); text.lang = 'hi'; li.append(text);
+    const tags = [];
+    if (p.flips.some(Boolean)) tags.push(txt('tag_flips'));
+    if (p.fade === 'half') tags.push(txt('tag_fade', { n: 2 }));
+    if (p.fade === 'text') tags.push(txt('tag_fade', { n: 3 }));
+    if (tags.length) li.append(make('small', tags.join(', '), 'small'));
+    const open = make('button', txt('open'));
+    open.onclick = () => { editing = null; openPhrase(p); showResult(); };
+    const edit = make('button', txt('edit'), 'secondary');
+    edit.onclick = () => {
+      openPhrase(p); editing = p.text; $('phrase').focus();
+      $('msg').textContent = txt('editing');
+    };
+    const del = make('button', txt('delete'), 'secondary');
+    del.onclick = () => { storePack(id, loadPack(id).filter((_, k) => k !== i)); renderSaved(); };
+    const buttons = make('div', '', 'acts'); buttons.append(open, edit, del); // keep the three together
+    li.append(buttons); ul.append(li);
+  });
+  $('restorePack').hidden = id === 'mine' || !changedPacks()[id];
+}
+
+function savePhrase() {
+  if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
+  if (!current) return;                                          // not a phrase we can use: convert() has said why
+  const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
+  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade };
+  let list = loadPack(id);
+  let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
+  if (at < 0) at = list.findIndex((p) => p.text === text);
+  if (at >= 0) { list[at] = phrase; list = list.filter((p, k) => k === at || p.text !== text); } // replace, no duplicates
+  else list.unshift(phrase);
+  if (!storePack(id, list)) return;
+  editing = null; $('msg').textContent = '';
+  $('saveMsg').textContent = txt('saved_in', { pack: packName(id) }); renderSaved();
+}
+
+PACKS.forEach((id) => { const o = make('option'); o.value = id; o.dataset.t = 'pack_' + id; $('pack').append(o); });
+$('pack').onchange = () => { editing = null; renderSaved(); };
+$('restorePack').onclick = () => {
+  const id = $('pack').value;
+  if (!confirm(txt('restore_ask', { pack: packName(id) }))) return;
+  const packs = changedPacks(); delete packs[id]; write(PACK_KEY, packs); renderSaved();
+};
+
+// ---- practice steps ------------------------------------------------------------
+// The steps live in steps.json, so the real ones can replace the placeholders without
+// touching this code. Give real steps new ids, so old progress is not carried over.
+// Progress on this device: { stepId, ticked: [text of each ticked criterion] }.
+const STEP_KEY = 'mitgen.step.v0';
+let stepFile = null;
+let progress = null;
+
+function saveProgress() {
+  try { localStorage.setItem(STEP_KEY, JSON.stringify(progress)); }
+  catch { $('msg').textContent = txt('save_failed'); }
+}
+function goToStep(id) { progress = { stepId: id, ticked: [] }; saveProgress(); renderSteps(); }
+
+function renderSteps() {
+  if (!stepFile) return;
+  const box = $('stepBody'); box.innerHTML = '';
+  if (stepFile.placeholder) box.append(make('p', txt('steps_warning'), 'warn'));
+  const steps = stepFile.steps;
+  const at = progress ? steps.findIndex((s) => s.id === progress.stepId) : -1;
+
+  // Nothing chosen yet: the therapist picks the starting step.
+  if (at < 0) {
+    const row = make('div', '', 'row'), pick = make('select'), start = make('button', txt('step_set'));
+    pick.setAttribute('aria-label', txt('step_start'));
+    steps.forEach((s) => { const o = make('option', s.name); o.value = s.id; pick.append(o); });
+    start.onclick = () => goToStep(pick.value);
+    row.append(pick, start); box.append(row); return;
+  }
+
+  const step = steps[at];
+  box.append(make('p', txt('step_of', { a: at + 1, b: steps.length }), 'small'), make('h3', step.name), make('p', step.description));
+  const up = make('button', at === steps.length - 1 ? txt('step_last') : txt('step_up'));
+  // Every criterion must be ticked. A step with no criteria stays locked.
+  const allTicked = () => step.criteria.length > 0 && step.criteria.every((c) => progress.ticked.includes(c));
+  const updateUp = () => { up.disabled = at === steps.length - 1 || !allTicked(); };
+  step.criteria.forEach((c) => {
+    const label = make('label', '', 'crit'), tick = make('input');
+    tick.type = 'checkbox'; tick.checked = progress.ticked.includes(c);
+    tick.onchange = () => {
+      progress.ticked = progress.ticked.filter((x) => x !== c);
+      if (tick.checked) progress.ticked.push(c);
+      saveProgress(); updateUp();
+    };
+    label.append(tick, make('span', c)); box.append(label);
+  });
+  up.onclick = () => { if (allTicked() && steps[at + 1]) goToStep(steps[at + 1].id); };
+  const again = make('button', txt('step_again'), 'secondary');
+  again.onclick = () => {
+    if (!confirm(txt('step_again_ask'))) return;
+    progress = null; saveProgress(); renderSteps();
+  };
+  const row = make('div', '', 'row'); row.append(up, again); box.append(row); updateUp();
+}
+
+async function loadSteps() {
+  try {
+    stepFile = await (await fetch('steps.json')).json();
+    try { progress = JSON.parse(localStorage.getItem(STEP_KEY)); } catch { progress = null; }
+    if (!progress || !Array.isArray(progress.ticked)) progress = null;
+    renderSteps();
+  } catch { $('stepBody').textContent = txt('steps_failed'); }
+}
+loadSteps();
+
+// ---- therapist and patient views -------------------------------------------------
+// Everything here stays on this device. The PIN is not security: anyone who clears the
+// browser's data can remove it. It only stops a patient changing things by accident.
+const PIN_KEY = 'mitgen.pin.v0', VIEW_KEY = 'mitgen.patient.v0', LOG_KEY = 'mitgen.log.v0';
+let pin = read(PIN_KEY);
+function inPatientView() { return document.body.classList.contains('patient'); }
+
+// Ask for four digits. check(digits) returns an error message, or '' to accept and close.
+let checkPin = null;
+function askPin(title, check) {
+  checkPin = check; $('pinTitle').textContent = title; $('pinMsg').textContent = ''; $('pinInput').value = '';
+  if (!$('pinBox').open) $('pinBox').showModal();
+  $('pinInput').focus();
+}
+$('pinForm').onsubmit = (e) => {
+  e.preventDefault();
+  // Hindi keyboards can type Hindi digits, so turn those into 0 to 9.
+  const digits = $('pinInput').value.replace(/[\u0966-\u096F]/g, (d) => d.charCodeAt(0) - 0x966);
+  if (!/^[0-9]{4}$/.test(digits)) { $('pinMsg').textContent = txt('pin_four'); return; }
+  const before = checkPin, error = checkPin(digits);
+  if (error) { $('pinMsg').textContent = error; $('pinInput').value = ''; $('pinInput').focus(); }
+  else if (checkPin === before) $('pinBox').close(); // stay open if the check asked a second question
+};
+$('pinCancel').onclick = () => $('pinBox').close();
+
+function setPin(then) {
+  askPin(txt('pin_choose'), (first) => {
+    askPin(txt('pin_again'), (second) => {
+      if (second !== first) return txt('pin_differ');
+      pin = first; write(PIN_KEY, pin); then(); return '';
+    });
+    return '';
+  });
+}
+
+function showPatient() { go('practice'); document.body.classList.add('patient'); showToday(); }
+function openPatient() {
+  stop();
+  // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
+  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, settings: settings(), mode: $('mode').value });
+  showPatient();
+}
+$('toPatient').onclick = () => {
+  $('viewMsg').textContent = current ? '' : txt('need_phrase');
+  if (!current) return;
+  if (pin) openPatient(); else setPin(openPatient);
+};
+$('changePin').onclick = () => setPin(() => { $('viewMsg').textContent = txt('pin_saved'); });
+$('toTherapist').onclick = () => askPin(txt('pin_title'), (typed) => {
+  if (typed !== pin) return txt('pin_wrong');
+  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient'); return '';
+});
+
+// After a reload, go back to the patient view if that is where we were.
+function restoreView() {
+  const v = read(VIEW_KEY);
+  if (!v || !pin) return;
+  $('speed').value = v.settings.syllablesPerSecond; $('low').value = v.settings.lowHz;
+  $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
+  $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
+  if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
+  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade);
+  if (current) showPatient();
+}
+
+// ---- practice log ------------------------------------------------------------------
+// "I practised" counts attempts per day and per step, as { '2026-12-24': { stepId: 3 } }.
+// No names and no sound: only a date, a step and a number, kept on this device.
+const TARGET = { min: 5, max: 10 }; // attempts per day, from the project plan
+function dayKey(d) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; // the local date, not UTC
+}
+function attemptsOn(log, key) { return Object.values(log[key] || {}).reduce((a, b) => a + b, 0); }
+
+function showToday() {
+  const log = read(LOG_KEY) || {}, n = attemptsOn(log, dayKey(new Date()));
+  $('today').replaceChildren(
+    make('span', `आज: ${n} (लक्ष्य: ${TARGET.min} से ${TARGET.max})`),
+    make('span', `Today: ${n} (target: ${TARGET.min} to ${TARGET.max})`),
+  );
+  $('logToday').textContent = txt('log_today', { n, ...TARGET });
+  $('logTarget').textContent = txt('log_target', TARGET);
+  drawLog(log);
+}
+
+function drawLog(log) {
+  const days = [];
+  for (let back = 6; back >= 0; back--) {
+    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - back);
+    days.push({ d, n: attemptsOn(log, dayKey(d)) });
+  }
+  const top = Math.max(TARGET.max, ...days.map((x) => x.n)) * 1.2; // leave room above for the number
+  const pct = (n) => (n / top) * 100 + '%';
+  const plot = $('logPlot'), names = $('logDays'); plot.innerHTML = ''; names.innerHTML = '';
+  const band = make('div'); band.id = 'logBand';
+  band.style.bottom = pct(TARGET.min); band.style.height = pct(TARGET.max - TARGET.min); plot.append(band);
+  days.forEach(({ d, n }) => {
+    const col = make('div', '', 'day'), bar = make('div', '', 'bar'), count = make('div', String(n), 'count');
+    bar.style.height = pct(n); count.style.bottom = pct(n);
+    col.title = txt('log_day', { n, day: d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) });
+    col.append(bar, count); plot.append(col);
+    const name = make('span', d.toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-GB', { weekday: 'short' }));
+    name.append(make('br'), String(d.getDate())); names.append(name);
+  });
+  plot.setAttribute('aria-label', txt('log_week') + ' ' + days.map(({ d, n }) => `${dayKey(d)}: ${n}`).join(', '));
+}
+
+// One row per day and step. Opens in Excel or Google Sheets.
+$('csv').onclick = () => {
+  const log = read(LOG_KEY) || {}, rows = [];
+  const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+  Object.keys(log).sort().forEach((date) => Object.entries(log[date]).forEach(([id, n]) => {
+    const step = stepFile && stepFile.steps.find((x) => x.id === id);
+    rows.push([date, n, cell(id === 'none' ? 'No step set' : step ? step.name : id)].join(','));
+  }));
+  $('logMsg').textContent = rows.length ? '' : txt('csv_empty');
+  if (!rows.length) return;
+  // The first character tells Excel that the file is UTF-8, so Hindi shows correctly.
+  const url = URL.createObjectURL(new Blob(['\uFEFFdate,attempts,step\r\n' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  const a = make('a'); a.href = url; a.download = `practice-log-${dayKey(new Date())}.csv`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+// The page may stay open past midnight, so refresh the count when someone comes back to it.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) showToday(); });
+
+$('practised').onclick = () => {
+  const log = read(LOG_KEY) || {}, key = dayKey(new Date()), day = log[key] || (log[key] = {});
+  const step = progress ? progress.stepId : 'none';
+  day[step] = (day[step] || 0) + 1;
+  if (write(LOG_KEY, log)) showToday(); else $('today').textContent = txt('save_failed');
+};
+
+// ---- first-run screen ------------------------------------------------------------
+$('continue').onclick = () => {
+  write('mitgen.consent.v0', true); // remembered on this device, so it is shown only once
+  document.documentElement.classList.remove('firstRun'); scrollTo(0, 0);
+};
+
+// ---- sections: Practice, Phrases, Progress, More -----------------------------------
+function go(name) {
+  document.querySelector('main').dataset.tab = name;
+  document.querySelectorAll('nav button').forEach((b) => {
+    if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { stop(); go(b.dataset.go); }; });
+
+['मुझे पानी चाहिए', 'नमस्ते', 'मुझे बैठना है'].forEach((text) => {
+  const b = make('button', text);
+  b.onclick = () => { editing = null; $('phrase').value = text; convert(); showResult(); };
+  $('examples').append(b);
+});
+
+// ---- demo screen, for filming --------------------------------------------------------
+// Shows only the syllables, the notes and Play. Close it with the x or the Esc key.
+function inDemo() { return document.body.classList.contains('demo'); }
+function openDemo() {
+  editing = null; $('phrase').value = 'मुझे पानी चाहिए'; convert(); go('practice');
+  document.body.classList.add('demo');
+  // Full screen hides the browser's own bars. Some phones do not allow it, which is fine.
+  try { document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported */ }
+}
+function closeDemo() {
+  if (!inDemo()) return;
+  stop(); document.body.classList.remove('demo');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('demoExit').onclick = closeDemo;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDemo(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) closeDemo(); });
+
+// ---- menu language -------------------------------------------------------------------
+function showLanguage() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = txt(el.dataset.t); });
+  $('lang').textContent = lang === 'hi' ? 'English' : 'हिन्दी'; // the button names the other language
+  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = '';
+  pickVoice(); renderSaved(); renderSteps(); showToday();
+}
+$('lang').onclick = () => { lang = lang === 'hi' ? 'en' : 'hi'; write(LANG_KEY, lang); showLanguage(); };
+
+// The worked example on the How it works card comes from the real engine.
+function showExample() {
+  const r = phraseToMelody('मुझे पानी चाहिए');
+  let i = 0;
+  r.words.forEach((w) => {
+    const word = make('div', '', 'word');
+    w.syllables.forEach((s) => word.append(tile(s, r.timeline[i++].note)));
+    $('howWords').append(word);
+  });
+}
+
+$('convert').onclick = () => { convert(); showResult(); };
+$('demo').onclick = openDemo;
+$('play').onclick = play;
+$('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
+$('stop').onclick = stop;
+$('save').onclick = savePhrase;
+['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
+  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade); // keep the therapist's flipped notes
+}));
+updateLabels(); showLanguage(); showExample(); go('practice'); restoreView();
+
+// ---- offline copy and updates ------------------------------------------------------
+// sw.js keeps a copy of the app, so it opens offline. When a newer copy has been downloaded,
+// show a button. The page never reloads by itself, so practice is not interrupted.
+if ('serviceWorker' in navigator) {
+  const hadCopy = !!navigator.serviceWorker.controller; // false on the very first visit
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCopy) $('update').hidden = false; });
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    // Look for a new version when someone comes back to the page.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
+$('update').onclick = () => location.reload();

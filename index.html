@@ -1,76 +1,17 @@
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIT Generator v0 (early prototype)</title>
-<link rel="manifest" href="manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Remi (early prototype)</title>
+<meta name="description" content="Early student prototype: a Hindi practice aid supervised by a therapist.">
 <meta name="theme-color" content="#1f4e5f">
-<style>
-  :root { --ink:#16252b; --muted:#5b6b72; --bg:#f6f4ef; --card:#fff; --accent:#1f4e5f; --hi:#c2410c; --lo:#1f4e5f; --line:#d9d5ca; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family:'Noto Sans Devanagari','Nirmala UI','Mangal',system-ui,sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
-  main { max-width:760px; margin:0 auto; padding:16px; }
-  h1 { font-size:1.3rem; margin:4px 0 2px; }
-  .sub { color:var(--muted); font-size:.9rem; margin:0 0 14px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
-  textarea { width:100%; font:inherit; font-size:1.5rem; padding:10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
-  button { font:inherit; font-size:1.1rem; padding:12px 18px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; min-height:48px; }
-  button.secondary { background:#fff; color:var(--accent); }
-  button:disabled { opacity:.45; cursor:default; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
-  .msg { color:#9a3412; margin-top:8px; min-height:1.4em; }
-  .words { display:flex; flex-wrap:wrap; gap:6px 22px; margin:6px 0; }
-  .word { display:flex; gap:6px; }
-  .syl { text-align:center; min-width:62px; padding:6px 4px; border-radius:10px; border:2px solid transparent; cursor:pointer; user-select:none; background:#fafaf7; }
-  .syl .hand { height:22px; font-size:1.2rem; opacity:0; }
-  .syl .dev { font-size:2rem; line-height:1.2; }
-  .syl .tr { font-size:.85rem; color:var(--muted); }
-  .syl .mark { font-weight:700; font-size:1.05rem; }
-  .syl .note { font-size:.85rem; color:var(--muted); }
-  .syl.H .mark { color:var(--hi); } .syl.L .mark { color:var(--lo); }
-  .syl.H { background:#fff4ec; }
-  .syl.now { border-color:var(--accent); } .syl.now .hand { opacity:1; transform:scale(1.35); }
-  .chart { width:100%; height:80px; display:block; }
-  .ctl { display:grid; grid-template-columns: 1fr auto; gap:2px 12px; align-items:center; margin:8px 0; }
-  .ctl label { font-size:1rem; } .ctl output { font-weight:700; min-width:5.5em; text-align:right; }
-  .ctl input[type=range] { grid-column:1 / -1; width:100%; }
-  select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); }
-  ul { list-style:none; padding:0; margin:0; } li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
-  #saved li { flex-wrap:wrap; } li span { flex:1 1 100%; font-size:1.3rem; } li button { min-height:38px; padding:6px 12px; font-size:.95rem; }
-  #steps h2 { font-size:1.1rem; margin:0 0 6px; } #steps h3 { font-size:1.1rem; margin:10px 0 2px; } #steps p { margin:4px 0; }
-  li small { white-space:nowrap; } button[hidden] { display:none; }
-  .crit { display:flex; gap:10px; align-items:center; min-height:44px; } .crit input { width:22px; height:22px; flex:none; }
-  .warn { color:#9a3412; font-weight:700; }
-  /* Patient view: hide everything the therapist uses, and make the rest large. */
-  .patientOnly { display:none; }
-  body.patient .patientOnly { display:block; }
-  body.patient .therapistOnly, body.patient .syl .tr, body.patient .syl .note { display:none; }
-  body.patient .words { justify-content:center; } body.patient .syl { cursor:default; min-width:76px; }
-  body.patient .syl .dev { font-size:2.6rem; } body.patient .syl .hand { height:32px; font-size:1.6rem; }
-  body.patient #silent { font-size:1.1rem; text-align:center; }
-  body.patient #play { width:100%; font-size:1.8rem; min-height:96px; }
-  #practised { width:100%; font-size:1.4rem; min-height:72px; margin-top:14px; }
-  #today { text-align:center; font-size:1.2rem; margin:10px 0 0; }
-  dialog { border:1px solid var(--line); border-radius:12px; padding:18px; max-width:340px; color:var(--ink); }
-  dialog::backdrop { background:rgba(0,0,0,.45); }
-  #pinInput { width:100%; font:inherit; font-size:1.8rem; letter-spacing:.4em; text-align:center; padding:8px; -webkit-text-security:disc; }
-  #update { position:sticky; top:8px; z-index:5; width:100%; margin-bottom:14px; background:#9a3412; border-color:#9a3412; }
-  #update[hidden] { display:none !important; }
-  /* Practice log: one bar per day, with the daily target shaded behind. */
-  #logPlot { position:relative; height:150px; display:flex; border-bottom:1px solid var(--muted); margin-top:14px; }
-  #logBand { position:absolute; left:0; right:0; background:#e8eef0; }
-  .day { position:relative; flex:1; } .day:hover .bar { opacity:.8; }
-  .day .bar { position:absolute; bottom:0; left:50%; width:24px; margin-left:-12px; background:var(--accent); border-radius:4px 4px 0 0; }
-  .day .count { position:absolute; left:0; right:0; text-align:center; font-size:.95rem; font-weight:700; line-height:1.3; }
-  #logDays { display:flex; } #logDays span { flex:1; text-align:center; font-size:.8rem; color:var(--muted); line-height:1.25; padding-top:4px; }
-  .swatch { display:inline-block; width:14px; height:14px; background:#e8eef0; border:1px solid var(--line); vertical-align:-2px; }
-  /* First-run screen: shown instead of the app until Continue is pressed. */
-  #consent { display:none; max-width:560px; margin:0 auto; padding:12vh 20px 20px; font-size:1.35rem; }
-  .firstRun #consent { display:block; } .firstRun main { display:none; }
-  #consent button { width:100%; font-size:1.4rem; min-height:72px; margin-top:16px; }
-  .small { font-size:.85rem; color:var(--muted); }
-</style>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/NotoSansDevanagari.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <script>
@@ -78,616 +19,148 @@
   try { if (!localStorage.getItem('mitgen.consent.v0')) document.documentElement.classList.add('firstRun'); }
   catch { document.documentElement.classList.add('firstRun'); }
 </script>
+
+<!-- Text marked data-t is filled in from strings.js in the chosen language.
+     Text the patient sees is written here in both languages. -->
+
 <section id="consent">
-  <h1>MIT Generator <span class="small">early prototype</span></h1>
+  <img src="icons/icon-192.png" alt="" width="72" height="72">
+  <h1>Remi <span class="badge">early prototype</span></h1>
   <p lang="hi">यह चिकित्सक की देखरेख में अभ्यास का साधन है। कुछ भी रिकॉर्ड नहीं किया जाता। आपका डेटा इसी डिवाइस पर रहता है।</p>
   <p lang="en">A practice aid supervised by a therapist. Nothing is recorded. Your data stays on this device.</p>
   <button id="continue">आगे बढ़ें · Continue</button>
 </section>
-<main>
-  <button id="update" class="therapistOnly" hidden>New version ready. Tap to refresh.</button>
-  <h1>MIT Generator <span class="small">v0 · early prototype</span></h1>
-  <p class="sub">चिकित्सक की देखरेख में अभ्यास का साधन · A practice aid supervised by a therapist. Nothing is recorded; phrases stay on this device.</p>
 
-  <div class="card therapistOnly">
-    <textarea id="phrase" rows="2" lang="hi" placeholder="मुझे पानी चाहिए" aria-label="Hindi phrase"></textarea>
-    <div class="row">
-      <button id="convert">बदलें · Convert</button>
-      <button id="demo" class="secondary">डेमो · Demo</button>
-    </div>
-    <div class="msg" id="msg" role="status"></div>
-  </div>
+<main data-tab="practice">
+  <button id="update" class="therapistOnly" data-t="update" hidden></button>
+  <header>
+    <img src="icons/icon-192.png" alt="" width="44" height="44">
+    <div><h1>Remi</h1><p class="small therapistOnly" data-t="tagline"></p></div>
+    <button id="lang" class="secondary therapistOnly"></button>
+  </header>
 
-  <div class="card" id="result" hidden>
-    <div class="words" id="words"></div>
-    <svg class="chart therapistOnly" id="chart" viewBox="0 0 600 80" preserveAspectRatio="none" aria-hidden="true"></svg>
-    <div class="row">
-      <button id="play">▶ चलाएँ · Play</button>
-      <button id="stop" class="secondary therapistOnly">■ रोकें · Stop</button>
-      <button id="save" class="secondary therapistOnly">सहेजें · Save</button>
+  <nav class="therapistOnly" aria-label="Sections">
+    <button data-go="practice"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg><span data-t="tab_practice"></span></button>
+    <button data-go="phrases"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-t="tab_phrases"></span></button>
+    <button data-go="progress"><svg viewBox="0 0 24 24"><path d="M5 20v-6M12 20V9M19 20V4"/></svg><span data-t="tab_progress"></span></button>
+    <button data-go="more"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg><span data-t="tab_more"></span></button>
+  </nav>
+
+  <section class="tab" id="tab-practice">
+    <div class="card therapistOnly" id="entry">
+      <label for="phrase" class="title" data-t="phrase_label"></label>
+      <textarea id="phrase" rows="2" lang="hi" placeholder="मुझे पानी चाहिए"></textarea>
+      <div class="row">
+        <button id="convert" data-t="convert"></button>
+        <button id="demo" class="secondary" data-t="demo"></button>
+      </div>
+      <div class="msg" id="msg" role="status"></div>
+      <div class="chips"><span class="small" data-t="examples"></span><span id="examples" lang="hi"></span></div>
     </div>
-    <div class="therapistOnly">
-      <div class="row"><label for="fade">Fade level</label>
-        <select id="fade">
-          <option value="full">1. Full melody</option>
-          <option value="half">2. Half the interval</option>
-          <option value="text">3. Text only, no sound</option>
+
+    <div class="card" id="result" hidden>
+      <div class="words" id="words" lang="hi"></div>
+      <p class="small center therapistOnly" data-t="flip_hint"></p>
+      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>चलाएँ · Play</button>
+      <p id="silent" class="small center" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
+      <button id="practised" class="secondary patientOnly"><b lang="hi">✓ मैंने अभ्यास किया</b><span lang="en">I practised</span></button>
+      <p id="today" class="patientOnly" role="status"></p>
+      <div class="therapistOnly">
+        <div class="row pair">
+          <button id="stop" class="secondary" data-t="stop"></button>
+          <button id="save" class="secondary" data-t="save"></button>
+        </div>
+        <div class="msg good" id="saveMsg" role="status"></div>
+        <div class="field"><label for="fade" data-t="fade"></label>
+          <select id="fade">
+            <option value="full" data-t="fade_full"></option>
+            <option value="half" data-t="fade_half"></option>
+            <option value="text" data-t="fade_text"></option>
+          </select></div>
+        <p class="small" data-t="fade_hint"></p>
+      </div>
+    </div>
+
+    <details class="card therapistOnly">
+      <summary data-t="sound_title"></summary>
+      <div class="ctl"><label for="speed" data-t="speed"></label><output id="speedV"></output>
+        <input type="range" id="speed" min="0.5" max="1.5" step="0.1" value="1"></div>
+      <div class="ctl"><label for="low" data-t="low"></label><output id="lowV"></output>
+        <input type="range" id="low" min="130" max="330" step="1" value="220"></div>
+      <div class="ctl"><label for="interval" data-t="interval"></label><output id="intervalV"></output>
+        <input type="range" id="interval" min="2" max="5" step="1" value="3"></div>
+      <div class="field"><label for="mode" data-t="sound"></label>
+        <select id="mode">
+          <option value="both" data-t="sound_both"></option>
+          <option value="voice" data-t="sound_voice"></option>
+          <option value="tone" data-t="sound_tone"></option>
         </select></div>
-      <p class="small">The level belongs to this phrase. Press Save to keep it.</p>
+      <div class="field"><label for="tie" data-t="tie"></label>
+        <select id="tie"><option value="leftmost" data-t="tie_left"></option><option value="rightmost" data-t="tie_right"></option></select></div>
+      <label class="crit"><input type="checkbox" id="fw"><span data-t="fw"></span></label>
+      <p class="small" id="voiceInfo"></p>
+    </details>
+
+    <div class="card therapistOnly" id="patientCard" hidden>
+      <button id="toPatient" data-t="to_patient"></button>
+      <p class="small" data-t="patient_hint"></p>
     </div>
-    <p id="silent" class="small" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
-    <div class="msg therapistOnly" id="saveMsg" role="status"></div>
-    <button id="practised" class="secondary patientOnly">✓ मैंने अभ्यास किया · I practised</button>
-    <p id="today" class="patientOnly" role="status"></p>
-    <p class="small therapistOnly">किसी अक्षर को छूकर ऊँचा/नीचा बदलें · Tap a syllable to flip it between high and low.</p>
-  </div>
+  </section>
 
-  <div class="card therapistOnly">
-    <strong>Patient view</strong>
-    <p class="small">Shows only the phrase above, a large Play button and an "I practised" button. A four-digit PIN brings you back here. The PIN is not security. It only stops accidental changes.</p>
-    <div class="row">
-      <button id="toPatient">Open patient view</button>
-      <button id="changePin" class="secondary">Change PIN</button>
+  <section class="tab therapistOnly" id="tab-phrases">
+    <div class="card">
+      <div class="field"><label for="pack" class="title" data-t="packs_title"></label> <select id="pack"></select></div>
+      <ul id="saved"></ul>
+      <p class="small" data-t="pack_hint"></p>
+      <button id="restorePack" class="secondary" data-t="restore"></button>
     </div>
-    <div class="msg" id="viewMsg" role="status"></div>
-  </div>
+  </section>
 
-  <div class="card therapistOnly">
-    <div class="ctl"><label for="speed">गति · Speed (syllables/sec)</label><output id="speedV"></output>
-      <input type="range" id="speed" min="0.5" max="1.5" step="0.1" value="1"></div>
-    <div class="ctl"><label for="low">नीचा स्वर · Low note</label><output id="lowV"></output>
-      <input type="range" id="low" min="130" max="330" step="1" value="220"></div>
-    <div class="ctl"><label for="interval">अंतर · Interval (semitones)</label><output id="intervalV"></output>
-      <input type="range" id="interval" min="2" max="5" step="1" value="3"></div>
-    <div class="row">
-      <label for="tie">बराबरी · Tie rule</label>
-      <select id="tie"><option value="leftmost">leftmost</option><option value="rightmost">rightmost</option></select>
-      <label for="mode">ध्वनि · Sound</label>
-      <select id="mode">
-        <option value="both">voice + soft tone</option>
-        <option value="voice">voice only</option>
-        <option value="tone">tone only</option>
-      </select>
+  <section class="tab therapistOnly" id="tab-progress">
+    <div class="card" id="log">
+      <h2 data-t="log_title"></h2>
+      <p id="logToday"></p>
+      <div id="logPlot" role="img"></div>
+      <div id="logDays" aria-hidden="true"></div>
+      <p class="small"><span class="swatch"></span> <span id="logTarget"></span></p>
+      <button id="csv" class="secondary" data-t="csv"></button>
+      <div class="msg" id="logMsg" role="status"></div>
     </div>
-    <div class="row"><label><input type="checkbox" id="fw"> छोटे शब्द (है, को, का…) हमेशा नीचे · Short function words always low</label></div>
-    <p class="small" id="voiceInfo"></p>
-  </div>
+    <div class="card" id="steps">
+      <h2 data-t="steps_title"></h2>
+      <div id="stepBody"></div>
+    </div>
+  </section>
 
-  <div class="card therapistOnly">
-    <strong>सहेजे वाक्य · Saved phrases and packs</strong>
-    <div class="row"><label for="pack">Pack</label> <select id="pack"></select></div>
-    <p class="small">To add a phrase: choose a pack here, type the phrase at the top, press Convert, then Save. Flipped notes are saved too.</p>
-    <ul id="saved"></ul>
-    <div class="row"><button id="restorePack" class="secondary">Put back the starter phrases</button></div>
-  </div>
-
-  <div class="card therapistOnly" id="steps">
-    <h2>Practice step (for the therapist)</h2>
-    <div id="stepBody">Loading steps…</div>
-  </div>
-
-  <div class="card therapistOnly" id="log">
-    <strong>Practice log</strong>
-    <p id="logToday" style="margin:4px 0"></p>
-    <div id="logPlot" role="img"></div>
-    <div id="logDays" aria-hidden="true"></div>
-    <p class="small"><span class="swatch"></span> Daily target: 5 to 10. Attempts are counted when "I practised" is pressed in the patient view.</p>
-    <div class="row"><button id="csv" class="secondary">Download CSV</button></div>
-    <div class="msg" id="logMsg" role="status"></div>
-  </div>
+  <section class="tab therapistOnly" id="tab-more">
+    <div class="card" id="how">
+      <h2 data-t="how_title"></h2>
+      <p data-t="how_intro"></p>
+      <ol><li data-t="how_1"></li><li data-t="how_2"></li><li data-t="how_3"></li><li data-t="how_4"></li><li data-t="how_5"></li></ol>
+      <div class="words" id="howWords" lang="hi"></div>
+      <p class="small" data-t="how_limits"></p>
+    </div>
+    <div class="card">
+      <h2 data-t="pin_title"></h2>
+      <p class="small" data-t="pin_note"></p>
+      <button id="changePin" class="secondary" data-t="pin_change"></button>
+      <div class="msg good" id="viewMsg" role="status"></div>
+    </div>
+  </section>
 
   <button id="toTherapist" class="secondary patientOnly">चिकित्सक · Therapist</button>
-
-  <dialog id="pinBox">
-    <form id="pinForm">
-      <label for="pinInput" id="pinTitle"></label>
-      <input id="pinInput" inputmode="numeric" maxlength="4" autocomplete="off">
-      <div class="msg" id="pinMsg" role="alert"></div>
-      <p class="small">This PIN is not security. It only stops accidental changes.</p>
-      <div class="row"><button type="submit">OK</button><button type="button" class="secondary" id="pinCancel">Cancel</button></div>
-    </form>
-  </dialog>
 </main>
 
-<script type="module">
-import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES, DEFAULTS } from './engine.js';
+<button id="demoExit" aria-label="Close demo">×</button>
 
-const $ = (id) => document.getElementById(id);
-let current = null;   // { text, words, fade }
-let timeline = [];
-let timers = [];
-let ctx = null;
-let playing = false;
-
-function settings() {
-  return {
-    lowHz: +$('low').value, intervalSemitones: +$('interval').value,
-    syllablesPerSecond: +$('speed').value, tieRule: $('tie').value, functionWordsLow: $('fw').checked,
-  };
-}
-// The settings used for playing. Fade level 2 halves the gap between the two notes.
-function playSettings() {
-  const s = settings();
-  if (current && current.fade === 'half') s.intervalSemitones /= 2;
-  return s;
-}
-function updateLabels() {
-  $('speedV').textContent = (+$('speed').value).toFixed(1) + '/s';
-  $('lowV').textContent = $('low').value + ' Hz (' + noteName(+$('low').value) + ')';
-  $('intervalV').textContent = $('interval').value + ' st';
-}
-
-// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level.
-function convert() { build($('phrase').value, [], editing !== null && current ? current.fade : 'full'); }
-
-// The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
-function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
-
-// Turn text into a melody, then put back any notes flipped by hand.
-function build(text, flips, fade) {
-  stop(); $('saveMsg').textContent = '';
-  const r = phraseToMelody(text, settings());
-  if (!r.ok) {
-    $('msg').textContent = ERROR_MESSAGES[r.error].hi + ' ' + ERROR_MESSAGES[r.error].en;
-    $('result').hidden = true; current = null; return;
-  }
-  $('msg').textContent = '';
-  const all = r.words.flatMap((w) => w.syllables);
-  // If the engine now splits this phrase differently, old flips would land on the wrong syllables: skip them.
-  if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
-  current = { text, words: r.words, fade: fade || 'full' };
-  render();
-}
-
-function render() {
-  timeline = buildTimeline(current.words, playSettings());
-  const box = $('words'); box.innerHTML = '';
-  let i = 0;
-  current.words.forEach((w) => {
-    const wd = document.createElement('div'); wd.className = 'word';
-    w.syllables.forEach((s) => {
-      const idx = i++, t = timeline[idx];
-      const el = document.createElement('div');
-      el.className = 'syl ' + s.pitch; el.dataset.idx = idx;
-      el.innerHTML = `<div class="hand">✋</div><div class="dev">${s.text}</div><div class="tr">${s.translit}</div>` +
-        `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${t.note}</div>`;
-      el.addEventListener('click', () => {
-        if (inPatientView()) return; // only the therapist can flip notes
-        s.pitch = s.pitch === 'H' ? 'L' : 'H';
-        s.manual = s.manual ? null : s.pitch; // a second tap undoes the flip
-        render();
-      });
-      wd.appendChild(el);
-    });
-    box.appendChild(wd);
-  });
-  drawChart();
-  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text';
-  $('result').hidden = false;
-}
-
-function drawChart() {
-  const n = timeline.length, W = 600, step = W / n;
-  const y = (p) => (p === 'H' ? 18 : 62);
-  let svg = `<line x1="0" y1="18" x2="${W}" y2="18" stroke="#e5d6cc" stroke-dasharray="4"/><line x1="0" y1="62" x2="${W}" y2="62" stroke="#cfdde2" stroke-dasharray="4"/>`;
-  const pts = timeline.map((t, k) => [step * k + step / 2, y(t.pitch)]);
-  svg += `<polyline fill="none" stroke="#1f4e5f" stroke-width="2" points="${pts.map((p) => p.join(',')).join(' ')}"/>`;
-  pts.forEach((p, k) => { svg += `<circle id="dot${k}" cx="${p[0]}" cy="${p[1]}" r="7" fill="${timeline[k].pitch === 'H' ? '#c2410c' : '#1f4e5f'}"/>`; });
-  $('chart').innerHTML = svg;
-}
-
-// ---- sound -----------------------------------------------------------------
-function tone(freq, startSec, durSec) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = 'sine'; o.frequency.value = freq;
-  const vol = $('mode').value === 'tone' ? 0.25 : 0.08;
-  g.gain.setValueAtTime(0, startSec);
-  g.gain.linearRampToValueAtTime(vol, startSec + 0.03);
-  g.gain.setValueAtTime(vol, startSec + durSec * 0.8);
-  g.gain.linearRampToValueAtTime(0, startSec + durSec * 0.95);
-  o.connect(g).connect(ctx.destination); o.start(startSec); o.stop(startSec + durSec);
-}
-
-let hindiVoice = null;
-function pickVoice() {
-  if (!('speechSynthesis' in window)) { $('voiceInfo').textContent = 'इस ब्राउज़र में आवाज़ उपलब्ध नहीं है; केवल स्वर बजेगा. · No voice in this browser; tone only.'; return; }
-  const vs = speechSynthesis.getVoices();
-  hindiVoice = vs.find((v) => /^hi/i.test(v.lang)) || null;
-  $('voiceInfo').textContent = hindiVoice
-    ? `Voice: ${hindiVoice.name} (${hindiVoice.lang}). Pitch control is crude and differs between phones; this is only a test of option A.`
-    : 'No Hindi voice found on this device. Tone only will play. Install a Hindi voice in the phone settings to test the voice.';
-}
-if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } else pickVoice();
-
-// Say one syllable.
-// onStart runs when the voice really begins, onEnd when it finishes.
-let utterance = null; // kept here because some browsers lose the events otherwise
-function speak(text, pitchHigh, rate, onStart, onEnd) {
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = hindiVoice; u.lang = hindiVoice.lang;
-  const ratio = Math.pow(2, playSettings().intervalSemitones / 12);
-  u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
-  u.rate = rate;
-  u.onstart = onStart; u.onend = onEnd; u.onerror = onEnd;
-  utterance = u;
-  speechSynthesis.speak(u);
-}
-
-// Playing. The voice leads: a phone takes a moment to start speaking, so each tone and tap
-// mark waits for the voice to begin. Without a voice, the beats simply follow the clock.
-let run = 0;      // goes up on every play or stop, so late events from an old run are ignored
-let startWait = 1000; // how long to wait for the voice to report that it started (ms)
-let voiceLag = 0; // how long this voice took to start last time (ms); we ask that much earlier
-
-function play() {
-  if (!current) return;
-  stop();
-  timeline = buildTimeline(current.words, playSettings());
-  const mode = $('mode').value, mine = run;
-  const silent = current.fade === 'text'; // fade level 3: only the tap marks move
-  const useVoice = !silent && mode !== 'tone' && hindiVoice;
-  const useTone = !silent && mode !== 'voice';
-  playing = true;
-  if (useTone) {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-  }
-  const later = (fn, ms) => timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
-  const speaksAt = (k) => useVoice && k < timeline.length; // is there a syllable to say on beat k?
-  let voiceBusy = false, whenVoiceEnds = null;
-
-  // Show the tap mark and sound the tone for beat k, then line up the next beat.
-  function beat(k) {
-    const t = timeline[k], began = performance.now();
-    document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
-    const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
-    if (useTone) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
-    later(() => { const d = $('dot' + k); if (d) d.setAttribute('r', 7); }, t.durMs - 50);
-    const next = () => (k + 1 < timeline.length ? prepare(k + 1) : later(stop, began + t.durMs + 100 - performance.now()));
-    const speaksNext = speaksAt(k + 1), last = k + 1 === timeline.length;
-    later(() => {
-      // Never start new speech, or finish, while the voice is still talking.
-      if (voiceBusy && (speaksNext || last)) whenVoiceEnds = next; else next();
-    }, t.durMs - (speaksNext ? Math.min(voiceLag, t.durMs / 2) : 0));
-  }
-
-  // Ask the voice to speak if needed, and run the beat when it really starts.
-  function prepare(k) {
-    if (!speaksAt(k)) { beat(k); return; }
-    const t = timeline[k], asked = performance.now();
-    let started = false, ended = false;
-    const start = () => { if (started || run !== mine) return; started = true; beat(k); };
-    const end = () => {
-      if (ended || run !== mine) return;
-      ended = true; voiceBusy = false; start();
-      const fn = whenVoiceEnds; whenVoiceEnds = null; if (fn) fn();
-    };
-    const onStart = () => {
-      if (!started && run === mine) { voiceLag = performance.now() - asked; startWait = 1000; }
-      start();
-    };
-    voiceBusy = true;
-    speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
-    // Some phones never report when the voice starts or ends. Then carry on by the clock,
-    // and wait less next time.
-    later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
-    later(end, startWait + t.durMs + 2000);
-  }
-  prepare(0);
-}
-
-function stop() {
-  run++;
-  timers.forEach(clearTimeout); timers = [];
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-  document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now'));
-  if (ctx && playing) { ctx.close(); ctx = null; }
-  playing = false;
-}
-
-// ---- saved phrases and packs ---------------------------------------------------
-// The starter packs are the 20 test phrases. A pack is stored on this device only once it has
-// been changed, so packs nobody has edited pick up any new starter phrases we ship later.
-const STARTER = {
-  family: ['माँ', 'पापा', 'भैया', 'दादी', 'बहन', 'मेरा बेटा आ गया'],
-  needs: ['पानी दो', 'मुझे पानी चाहिए', 'भूख लगी है', 'दवाई दो', 'मुझे बैठना है', 'मुझे नींद आ रही है', 'घर चलो'],
-  greetings: ['नमस्ते', 'धन्यवाद', 'हाँ', 'नहीं', 'कैसे हैं आप', 'मैं ठीक हूँ', 'आज बारिश है'],
-};
-const PACK_NAMES = { mine: 'Saved phrases', family: 'Family', needs: 'Needs', greetings: 'Greetings' };
-const PACK_KEY = 'mitgen.packs.v0';
-const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
-
-function changedPacks() { return read(PACK_KEY) || {}; }
-// A pack is a list of { text, flips, fade }. flips is empty if no note was flipped by hand.
-// fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
-function loadPack(id) {
-  const plain = (list) => list.map((text) => ({ text, flips: [] }));
-  return changedPacks()[id] || plain(id === 'mine' ? read(OLD_SAVED_KEY) || [] : STARTER[id]);
-}
-function storePack(id, list) {
-  if (write(PACK_KEY, { ...changedPacks(), [id]: list })) return true;
-  $('saveMsg').textContent = 'Could not save on this device.'; return false;
-}
-
-let editing = null; // the text of the phrase being edited, if any
-function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade); scrollTo(0, 0); }
-
-function renderSaved() {
-  const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
-  if (!list.length) ul.append(make('li', 'No phrases here yet.', 'small'));
-  list.forEach((p, i) => {
-    const li = make('li'), text = make('span', p.text); text.lang = 'hi'; li.append(text);
-    const tags = [];
-    if (p.flips.some(Boolean)) tags.push('notes changed');
-    if (p.fade === 'half') tags.push('fade level 2');
-    if (p.fade === 'text') tags.push('fade level 3');
-    if (tags.length) li.append(make('small', tags.join(', '), 'small'));
-    const open = make('button', 'खोलें');
-    open.onclick = () => { editing = null; openPhrase(p); };
-    const edit = make('button', 'Edit', 'secondary');
-    edit.onclick = () => {
-      openPhrase(p); editing = p.text; $('phrase').focus();
-      $('msg').textContent = 'Editing a phrase. Change it, then press Save.';
-    };
-    const del = make('button', 'हटाएँ', 'secondary');
-    del.onclick = () => { storePack(id, loadPack(id).filter((_, k) => k !== i)); renderSaved(); };
-    li.append(open, edit, del); ul.append(li);
-  });
-  $('restorePack').hidden = id === 'mine' || !changedPacks()[id];
-}
-
-function savePhrase() {
-  if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
-  if (!current) return;                                          // not a phrase we can use: convert() has said why
-  const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
-  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade };
-  let list = loadPack(id);
-  let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
-  if (at < 0) at = list.findIndex((p) => p.text === text);
-  if (at >= 0) { list[at] = phrase; list = list.filter((p, k) => k === at || p.text !== text); } // replace, no duplicates
-  else list.unshift(phrase);
-  if (!storePack(id, list)) return;
-  editing = null; $('msg').textContent = '';
-  $('saveMsg').textContent = `Saved in the pack "${PACK_NAMES[id]}".`; renderSaved();
-}
-
-Object.entries(PACK_NAMES).forEach(([id, name]) => { const o = make('option', name); o.value = id; $('pack').append(o); });
-$('pack').onchange = () => { editing = null; renderSaved(); };
-$('restorePack').onclick = () => {
-  const id = $('pack').value;
-  if (!confirm(`Put back the starter phrases in "${PACK_NAMES[id]}"? Your changes to this pack will be lost.`)) return;
-  const packs = changedPacks(); delete packs[id]; write(PACK_KEY, packs); renderSaved();
-};
-
-// ---- practice steps ------------------------------------------------------------
-// The steps live in steps.json, so the real ones can replace the placeholders without
-// touching this code. Give real steps new ids, so old progress is not carried over.
-// Progress on this device: { stepId, ticked: [text of each ticked criterion] }.
-const STEP_KEY = 'mitgen.step.v0';
-let stepFile = null;
-let progress = null;
-
-function saveProgress() {
-  try { localStorage.setItem(STEP_KEY, JSON.stringify(progress)); }
-  catch { $('msg').textContent = 'Could not save on this device.'; }
-}
-function goToStep(id) { progress = { stepId: id, ticked: [] }; saveProgress(); renderSteps(); }
-
-// Small helper: make an element with text (textContent, so text is never run as HTML).
-function make(tag, text, cls) {
-  const el = document.createElement(tag); el.textContent = text || ''; if (cls) el.className = cls; return el;
-}
-
-function renderSteps() {
-  const box = $('stepBody'); box.innerHTML = '';
-  if (stepFile.placeholder) box.append(make('p', 'PLACEHOLDER steps only. Not real MIT steps. Do not use with patients.', 'warn'));
-  const steps = stepFile.steps;
-  const at = progress ? steps.findIndex((s) => s.id === progress.stepId) : -1;
-
-  // Nothing chosen yet: the therapist picks the starting step.
-  if (at < 0) {
-    const row = make('div', '', 'row'), pick = make('select'), start = make('button', 'Set starting step');
-    pick.setAttribute('aria-label', 'Starting step');
-    steps.forEach((s) => { const o = make('option', s.name); o.value = s.id; pick.append(o); });
-    start.onclick = () => goToStep(pick.value);
-    row.append(pick, start); box.append(row); return;
-  }
-
-  const step = steps[at];
-  box.append(make('p', `Step ${at + 1} of ${steps.length}`, 'small'), make('h3', step.name), make('p', step.description));
-  const up = make('button', at === steps.length - 1 ? 'Last step' : 'Move up one step');
-  // Every criterion must be ticked. A step with no criteria stays locked.
-  const allTicked = () => step.criteria.length > 0 && step.criteria.every((c) => progress.ticked.includes(c));
-  const updateUp = () => { up.disabled = at === steps.length - 1 || !allTicked(); };
-  step.criteria.forEach((c) => {
-    const label = make('label', '', 'crit'), tick = make('input');
-    tick.type = 'checkbox'; tick.checked = progress.ticked.includes(c);
-    tick.onchange = () => {
-      progress.ticked = progress.ticked.filter((x) => x !== c);
-      if (tick.checked) progress.ticked.push(c);
-      saveProgress(); updateUp();
-    };
-    label.append(tick, make('span', c)); box.append(label);
-  });
-  up.onclick = () => { if (allTicked() && steps[at + 1]) goToStep(steps[at + 1].id); };
-  const again = make('button', 'Choose starting step again', 'secondary');
-  again.onclick = () => {
-    if (!confirm('Clear this step and its ticks, and choose a starting step again?')) return;
-    progress = null; saveProgress(); renderSteps();
-  };
-  const row = make('div', '', 'row'); row.append(up, again); box.append(row); updateUp();
-}
-
-async function loadSteps() {
-  try {
-    stepFile = await (await fetch('steps.json')).json();
-    try { progress = JSON.parse(localStorage.getItem(STEP_KEY)); } catch { progress = null; }
-    if (!progress || !Array.isArray(progress.ticked)) progress = null;
-    renderSteps();
-  } catch { $('stepBody').textContent = 'Could not load the steps file.'; }
-}
-loadSteps();
-
-// ---- therapist and patient views -------------------------------------------------
-// Everything here stays on this device. The PIN is not security: anyone who clears the
-// browser's data can remove it. It only stops a patient changing things by accident.
-const PIN_KEY = 'mitgen.pin.v0', VIEW_KEY = 'mitgen.patient.v0', LOG_KEY = 'mitgen.log.v0';
-function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
-function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
-let pin = read(PIN_KEY);
-function inPatientView() { return document.body.classList.contains('patient'); }
-
-// Ask for four digits. check(digits) returns an error message, or '' to accept and close.
-let checkPin = null;
-function askPin(title, check) {
-  checkPin = check; $('pinTitle').textContent = title; $('pinMsg').textContent = ''; $('pinInput').value = '';
-  if (!$('pinBox').open) $('pinBox').showModal();
-  $('pinInput').focus();
-}
-$('pinForm').onsubmit = (e) => {
-  e.preventDefault();
-  // Hindi keyboards can type Hindi digits, so turn those into 0 to 9.
-  const digits = $('pinInput').value.replace(/[\u0966-\u096F]/g, (d) => d.charCodeAt(0) - 0x966);
-  if (!/^[0-9]{4}$/.test(digits)) { $('pinMsg').textContent = 'Type four digits.'; return; }
-  const before = checkPin, error = checkPin(digits);
-  if (error) { $('pinMsg').textContent = error; $('pinInput').value = ''; $('pinInput').focus(); }
-  else if (checkPin === before) $('pinBox').close(); // stay open if the check asked a second question
-};
-$('pinCancel').onclick = () => $('pinBox').close();
-
-function setPin(then) {
-  askPin('Choose a four-digit PIN', (first) => {
-    askPin('Type the same PIN again', (second) => {
-      if (second !== first) return 'The two PINs are different. Try again, or press Cancel.';
-      pin = first; write(PIN_KEY, pin); then(); return '';
-    });
-    return '';
-  });
-}
-
-function showPatient() { document.body.classList.add('patient'); showToday(); scrollTo(0, 0); }
-function openPatient() {
-  stop();
-  // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
-  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, settings: settings(), mode: $('mode').value });
-  showPatient();
-}
-$('toPatient').onclick = () => {
-  $('viewMsg').textContent = current ? '' : 'Convert a phrase first.';
-  if (!current) return;
-  if (pin) openPatient(); else setPin(openPatient);
-};
-$('changePin').onclick = () => setPin(() => { $('viewMsg').textContent = 'PIN saved.'; });
-$('toTherapist').onclick = () => askPin('Therapist PIN', (typed) => {
-  if (typed !== pin) return 'Wrong PIN.';
-  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient'); return '';
-});
-
-// After a reload, go back to the patient view if that is where we were.
-function restoreView() {
-  const v = read(VIEW_KEY);
-  if (!v || !pin) return;
-  $('speed').value = v.settings.syllablesPerSecond; $('low').value = v.settings.lowHz;
-  $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
-  $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
-  if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
-  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade);
-  if (current) showPatient();
-}
-
-// ---- practice log ------------------------------------------------------------------
-// "I practised" counts attempts per day and per step, as { '2026-12-24': { stepId: 3 } }.
-// No names and no sound: only a date, a step and a number, kept on this device.
-const TARGET = { min: 5, max: 10 }; // attempts per day, from the project plan
-function dayKey(d) {
-  const two = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; // the local date, not UTC
-}
-function attemptsOn(log, key) { return Object.values(log[key] || {}).reduce((a, b) => a + b, 0); }
-
-function showToday() {
-  const log = read(LOG_KEY) || {}, n = attemptsOn(log, dayKey(new Date()));
-  $('today').textContent = `आज: ${n} (लक्ष्य: ${TARGET.min} से ${TARGET.max}) · Today: ${n} (target: ${TARGET.min} to ${TARGET.max})`;
-  $('logToday').textContent = `Today: ${n} of ${TARGET.min} to ${TARGET.max} attempts`;
-  drawLog(log);
-}
-
-function drawLog(log) {
-  const days = [];
-  for (let back = 6; back >= 0; back--) {
-    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - back);
-    days.push({ d, n: attemptsOn(log, dayKey(d)) });
-  }
-  const top = Math.max(TARGET.max, ...days.map((x) => x.n)) * 1.2; // leave room above for the number
-  const pct = (n) => (n / top) * 100 + '%';
-  const plot = $('logPlot'), names = $('logDays'); plot.innerHTML = ''; names.innerHTML = '';
-  const band = make('div'); band.id = 'logBand';
-  band.style.bottom = pct(TARGET.min); band.style.height = pct(TARGET.max - TARGET.min); plot.append(band);
-  days.forEach(({ d, n }) => {
-    const col = make('div', '', 'day'), bar = make('div', '', 'bar'), count = make('div', String(n), 'count');
-    bar.style.height = pct(n); count.style.bottom = pct(n);
-    col.title = `${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}: ${n} attempts`;
-    col.append(bar, count); plot.append(col);
-    const name = make('span', d.toLocaleDateString('en-GB', { weekday: 'short' }));
-    name.append(make('br'), String(d.getDate())); names.append(name);
-  });
-  plot.setAttribute('aria-label', 'Attempts in the last 7 days. ' + days.map(({ d, n }) => `${dayKey(d)}: ${n}`).join(', '));
-}
-
-// One row per day and step. Opens in Excel or Google Sheets.
-$('csv').onclick = () => {
-  const log = read(LOG_KEY) || {}, rows = [];
-  const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-  Object.keys(log).sort().forEach((date) => Object.entries(log[date]).forEach(([id, n]) => {
-    const step = stepFile && stepFile.steps.find((x) => x.id === id);
-    rows.push([date, n, cell(id === 'none' ? 'No step set' : step ? step.name : id)].join(','));
-  }));
-  $('logMsg').textContent = rows.length ? '' : 'Nothing to download yet.';
-  if (!rows.length) return;
-  // The first character tells Excel that the file is UTF-8, so Hindi shows correctly.
-  const url = URL.createObjectURL(new Blob(['\uFEFFdate,attempts,step\r\n' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
-  const a = make('a'); a.href = url; a.download = `practice-log-${dayKey(new Date())}.csv`;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
-};
-// The page may stay open past midnight, so refresh the count when someone comes back to it.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) showToday(); });
-
-$('practised').onclick = () => {
-  const log = read(LOG_KEY) || {}, key = dayKey(new Date()), day = log[key] || (log[key] = {});
-  const step = progress ? progress.stepId : 'none';
-  day[step] = (day[step] || 0) + 1;
-  if (write(LOG_KEY, log)) showToday(); else $('today').textContent = 'Could not save on this device.';
-};
-
-// ---- first-run screen ------------------------------------------------------------
-$('continue').onclick = () => {
-  write('mitgen.consent.v0', true); // remembered on this device, so it is shown only once
-  document.documentElement.classList.remove('firstRun'); scrollTo(0, 0);
-};
-
-$('convert').onclick = convert;
-$('demo').onclick = () => { editing = null; $('phrase').value = 'मुझे पानी चाहिए'; convert(); play(); };
-$('play').onclick = play;
-$('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
-$('stop').onclick = stop;
-$('save').onclick = savePhrase;
-['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
-  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade); // keep the therapist's flipped notes
-}));
-updateLabels(); renderSaved(); showToday(); restoreView();
-
-// ---- offline copy and updates ------------------------------------------------------
-// sw.js keeps a copy of the app, so it opens offline. When a newer copy has been downloaded,
-// show a button. The page never reloads by itself, so practice is not interrupted.
-if ('serviceWorker' in navigator) {
-  const hadCopy = !!navigator.serviceWorker.controller; // false on the very first visit
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCopy) $('update').hidden = false; });
-  navigator.serviceWorker.register('sw.js').then((reg) => {
-    // Look for a new version when someone comes back to the page.
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
-  }).catch(() => {});
-}
-$('update').onclick = () => location.reload();
-</script>
+<dialog id="pinBox">
+  <form id="pinForm">
+    <label for="pinInput" id="pinTitle" class="title"></label>
+    <input id="pinInput" inputmode="numeric" maxlength="4" autocomplete="off">
+    <div class="msg" id="pinMsg" role="alert"></div>
+    <p class="small" data-t="pin_note"></p>
+    <div class="row pair"><button type="submit" data-t="ok"></button><button type="button" class="secondary" id="pinCancel" data-t="cancel"></button></div>
+  </form>
+</dialog>
 </body>
 </html>
