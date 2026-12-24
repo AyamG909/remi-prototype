@@ -29,7 +29,8 @@ button:active:not(:disabled) { transform:translateY(1px); }
 textarea { width:100%; font:inherit; font-size:1.6rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; resize:vertical; background:#fff; color:inherit; }
 select { font:inherit; color:inherit; background:#fff; padding:8px 10px; min-height:44px; max-width:100%; border-radius:10px; border:1px solid var(--line); }
 #splitInput { font:inherit; font-size:1.3rem; color:inherit; padding:6px 10px; min-height:44px; width:220px; max-width:100%; border:1px solid var(--line); border-radius:10px; }
-#splitBox { margin-top:12px; }
+#splitBox, #questionBox { margin-top:12px; } #questions { font-size:1.2rem; margin-top:8px; }
+#tune { margin-top:10px; }
 .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
 .pair button { flex:1; }
 .field { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; margin:12px 0 4px; }
@@ -79,6 +80,13 @@ main[data-tab=practice] #tab-practice, main[data-tab=phrases] #tab-phrases, main
 #play { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:64px; font-size:1.3rem; font-weight:700; margin-top:8px; }
 #play svg { width:26px; height:26px; fill:currentColor; }
 #toPatient { width:100%; }
+/* The sign shown while a step plays: Listen, Together, Wait, Your turn */
+#sign { text-align:center; border:2px solid var(--low); border-radius:14px; padding:10px 12px; margin:10px 0; line-height:1.35; }
+#sign b { display:block; font-size:1.6rem; } #signEn { font-size:1.15rem; }
+#sign p { margin:4px 0 0; } #sign p:empty { display:none; } #signQuestion { font-size:1.4rem; }
+body.patient #sign b, body.demo #sign b { font-size:2.2rem; } body.patient #signEn, body.demo #signEn { font-size:1.4rem; }
+body.demo #sign { max-width:620px; margin:0 auto 3vh; }
+.noTap .syl .hand { visibility:hidden; }
 
 /* Phrase lists */
 ul { list-style:none; padding:0; margin:8px 0; }

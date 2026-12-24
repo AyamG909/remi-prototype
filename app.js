@@ -26,7 +26,7 @@ function txt(key, parts = {}) {
 }
 
 // ---- the phrase and its melody ---------------------------------------------------
-let current = null;   // { text, words, fade, splits }
+let current = null;   // { text, words, fade, splits, questions }
 let timeline = [];
 let timers = [];
 let ctx = null;
@@ -38,23 +38,16 @@ function settings() {
     syllablesPerSecond: +$('speed').value, tieRule: $('tie').value, functionWordsLow: $('fw').checked,
   };
 }
-// The settings used for playing. Fade level 2 halves the gap between the two notes.
-function playSettings() {
-  const s = settings();
-  if (current && current.fade === 'half') s.intervalSemitones /= 2;
-  return s;
-}
 function updateLabels() {
   $('speedV').textContent = (+$('speed').value).toFixed(1) + '/s';
   $('lowV').textContent = $('low').value + ' Hz (' + noteName(+$('low').value) + ')';
   $('intervalV').textContent = $('interval').value + ' st';
 }
 
-// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level
-// and the splits of its words.
+// A new phrase starts at the full melody. Rewording a phrase from a pack keeps everything else
+// the therapist set for it, except the flipped notes.
 function convert() {
-  const keep = editing !== null && current;
-  build($('phrase').value, [], keep ? current.fade : 'full', keep ? current.splits : {});
+  build({ ...(editing !== null && current ? phraseOnScreen() : {}), text: $('phrase').value, flips: [] });
 }
 
 // Bring the tune into view; on a phone it can start below the edge of the screen.
@@ -63,9 +56,16 @@ function showResult() { if (current) $('result').scrollIntoView({ block: 'start'
 // The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
 function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
 
-// Turn text into a melody, then put back any notes flipped by hand.
+// The phrase on screen in the form that is saved: { text, flips, fade, splits, questions }.
+function phraseOnScreen() {
+  const flips = flippedNotes(), { text, fade, splits, questions } = current;
+  return { text: text.trim(), flips: flips.some(Boolean) ? flips : [], fade, splits, questions };
+}
+
+// Turn a phrase into a melody, then put back any notes flipped by hand. Only text is needed.
 // splits holds the therapist's own splits for words in this phrase, as { word: 'कर-व-टें' }.
-function build(text, flips, fade, splits = {}) {
+// questions holds the therapist's own questions about the phrase, for steps III.3 and IV.4.
+function build({ text, flips = [], fade = 'full', splits = {}, questions = [] }) {
   stop(); $('saveMsg').textContent = '';
   const r = phraseToMelody(text, { ...settings(), splits });
   if (!r.ok) {
@@ -80,7 +80,8 @@ function build(text, flips, fade, splits = {}) {
   if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
   // Forget splits for words that are no longer in the phrase.
   const used = Object.entries(splits).filter(([word]) => r.words.some((w) => w.text === word));
-  current = { text, words: r.words, fade: fade || 'full', splits: Object.fromEntries(used) };
+  current = { text, words: r.words, fade, splits: Object.fromEntries(used), questions };
+  $('questions').value = questions.join('\n');
   render(); fillSplitBox();
 }
 
@@ -105,7 +106,7 @@ function useSplit() {
   if (!typed || typed === word) delete splits[word]; // no hyphens: back to the automatic split
   else if (readSplit(word, typed).ok) splits[word] = typed;
   else { $('splitMsg').textContent = ERROR_MESSAGES.split[lang]; return; }
-  build(current.text, flippedNotes(), current.fade, splits);
+  build({ ...phraseOnScreen(), splits });
 }
 
 // One tile per syllable. A high tile sits higher on the page, so the row draws the tune.
@@ -118,7 +119,7 @@ function tile(s, note) {
 }
 
 function render() {
-  timeline = buildTimeline(current.words, playSettings());
+  timeline = tuneLine();
   const box = $('words'); box.innerHTML = '';
   let i = 0;
   current.words.forEach((w) => {
@@ -141,16 +142,20 @@ function render() {
     });
     box.append(wd);
   });
-  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text';
+  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text' || !!stepNow();
   $('result').hidden = $('patientCard').hidden = false;
   keepPhrase(); renderSteps();
 }
 
 // ---- sound -----------------------------------------------------------------
-function tone(freq, startSec, durSec) {
+// The beats of the phrase on screen, with the two notes this many semitones apart.
+function lineWith(semitones) { return buildTimeline(current.words, { ...settings(), intervalSemitones: semitones }); }
+// The tune by itself, outside a step. Fade level 2 halves the gap between the two notes.
+function tuneLine() { return lineWith(settings().intervalSemitones / (current.fade === 'half' && !stepNow() ? 2 : 1)); }
+
+function tone(freq, startSec, durSec, vol) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.type = 'sine'; o.frequency.value = freq;
-  const vol = $('mode').value === 'tone' ? 0.25 : 0.08;
   g.gain.setValueAtTime(0, startSec);
   g.gain.linearRampToValueAtTime(vol, startSec + 0.03);
   g.gain.setValueAtTime(vol, startSec + durSec * 0.8);
@@ -166,50 +171,59 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = pickVoice; // phones load voices late
 
-// Say one syllable.
-// onStart runs when the voice really begins, onEnd when it finishes.
+// Give the voice something to say. onStart runs when it really begins, onEnd when it finishes.
 let utterance = null; // kept here because some browsers lose the events otherwise
-function speak(text, pitchHigh, rate, onStart, onEnd) {
+function speak(text, { pitch = 1, rate = 1, volume = 1 }, onStart, onEnd) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = hindiVoice; u.lang = hindiVoice.lang;
-  const ratio = Math.pow(2, playSettings().intervalSemitones / 12);
-  u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
-  u.rate = rate;
+  u.pitch = Math.min(2, pitch); u.rate = rate; u.volume = volume;
   u.onstart = onStart; u.onend = onEnd; u.onerror = onEnd;
   utterance = u;
   speechSynthesis.speak(u);
 }
 
-// Playing. The voice leads: a phone takes a moment to start speaking, so each tone and tap
-// mark waits for the voice to begin. Without a voice, the beats simply follow the clock.
 let run = 0;      // goes up on every play or stop, so late events from an old run are ignored
 let startWait = 1000; // how long to wait for the voice to report that it started (ms)
 let voiceLag = 0; // how long this voice took to start last time (ms); we ask that much earlier
 
-function play() {
-  if (!current) return;
+// Do something later, unless Stop or another Play comes first.
+function later(fn, ms) {
+  const mine = run;
+  timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
+}
+
+// Get ready to play. This must happen inside the tap itself, or phones block the sound.
+let voiceWoken = false;
+function startSound() {
   stop();
-  timeline = buildTimeline(current.words, playSettings());
-  const mode = $('mode').value, mine = run;
-  const silent = current.fade === 'text'; // fade level 3: only the tap marks move
-  const useVoice = !silent && mode !== 'tone' && hindiVoice;
-  const useTone = !silent && mode !== 'voice';
   playing = true; document.body.classList.add('playing');
-  if (useTone) {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-  }
-  const later = (fn, ms) => timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
-  const speaksAt = (k) => useVoice && k < timeline.length; // is there a syllable to say on beat k?
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') ctx.resume();
+  // Some phones only let the voice speak later if it was first used during a tap.
+  if (hindiVoice && !voiceWoken) { voiceWoken = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+}
+
+// Go through the beats once, then call done. The voice leads: a phone takes a moment to start
+// speaking, so each tone and tap mark waits for the voice to begin. Without a voice, the beats
+// simply follow the clock.
+//   line    the beats, from buildTimeline
+//   voice   say each syllable?      tones   play each note?      tap   show the tap marks?
+//   volume  how loud beat k is, from 1 (full) to 0 (silent)
+function playBeats({ line, voice, tones, tap, volume = () => 1 }, done) {
+  const mine = run;
+  const useVoice = voice && hindiVoice, toneVolume = useVoice ? 0.08 : 0.25; // softer under a voice
+  const speaksAt = (k) => useVoice && k < line.length && volume(k) > 0; // is there a syllable to say on beat k?
+  const semitones = 12 * Math.log2(Math.max(...line.map((t) => t.freqHz)) / settings().lowHz);
   let voiceBusy = false, whenVoiceEnds = null;
 
   // Show the tap mark and sound the tone for beat k, then line up the next beat.
   function beat(k) {
-    const t = timeline[k], began = performance.now();
-    document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
-    if (useTone) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
-    const next = () => (k + 1 < timeline.length ? prepare(k + 1) : later(stop, began + t.durMs + 100 - performance.now()));
-    const speaksNext = speaksAt(k + 1), last = k + 1 === timeline.length;
+    const t = line[k], began = performance.now();
+    if (tap) $('words').querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
+    if (tones && volume(k) > 0) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000, toneVolume * volume(k));
+    const finished = () => { clearTapMark(); done(); };
+    const next = () => (k + 1 < line.length ? prepare(k + 1) : later(finished, began + t.durMs + 100 - performance.now()));
+    const speaksNext = speaksAt(k + 1), last = k + 1 === line.length;
     later(() => {
       // Never start new speech, or finish, while the voice is still talking.
       if (voiceBusy && (speaksNext || last)) whenVoiceEnds = next; else next();
@@ -219,7 +233,7 @@ function play() {
   // Ask the voice to speak if needed, and run the beat when it really starts.
   function prepare(k) {
     if (!speaksAt(k)) { beat(k); return; }
-    const t = timeline[k], asked = performance.now();
+    const t = line[k], asked = performance.now();
     let started = false, ended = false;
     const start = () => { if (started || run !== mine) return; started = true; beat(k); };
     const end = () => {
@@ -232,7 +246,10 @@ function play() {
       start();
     };
     voiceBusy = true;
-    speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
+    speak(t.text, {
+      pitch: t.pitch === 'H' ? Math.pow(2, semitones / 12) : 1,
+      rate: Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), volume: volume(k),
+    }, onStart, end);
     // Some phones never report when the voice starts or ends. Then carry on by the clock,
     // and wait less next time.
     later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
@@ -241,13 +258,142 @@ function play() {
   prepare(0);
 }
 
-function stop() {
+// Say a whole sentence in one go, at the voice's normal pitch and speed, then call done.
+function saySentence(text, done) {
+  const mine = run, guess = 800 + text.length * 120; // roughly how long it takes (ms)
+  let started = false, ended = false;
+  const end = () => { if (!ended && run === mine) { ended = true; done(); } };
+  speak(text, {}, () => { started = true; }, end);
+  later(() => { if (!started) later(end, guess); }, 1000); // a phone that never reports: go by the guess
+  later(end, guess * 2 + 4000);
+}
+
+function clearTapMark() { document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now')); }
+
+// End the sound but leave the sign up, so "Your turn" stays until someone presses something.
+function finish() {
   run++;
   timers.forEach(clearTimeout); timers = [];
   if ('speechSynthesis' in window) speechSynthesis.cancel();
-  document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now'));
-  if (ctx && playing) { ctx.close(); ctx = null; }
+  clearTapMark();
+  if (ctx) { ctx.close(); ctx = null; }
   playing = false; document.body.classList.remove('playing');
+}
+// Stop everything, including waits, and take the sign down.
+function stop() { finish(); $('sign').hidden = true; document.body.classList.remove('noTap'); }
+
+// ---- playing the tune by itself ------------------------------------------------------
+// Used when no step is running. The three fade levels belong here and are not part of the steps.
+// Without a Hindi voice the tone always plays, or there would be no sound at all.
+function singSound() {
+  const mode = $('mode').value;
+  return { voice: mode !== 'tone', tones: mode !== 'voice' || !hindiVoice };
+}
+function playTune() {
+  if (!current) return;
+  startSound();
+  const silent = current.fade === 'text'; // fade level 3: only the tap marks move
+  const semitones = settings().intervalSemitones / (current.fade === 'half' ? 2 : 1);
+  playBeats({ line: lineWith(semitones), tap: true, ...(silent ? { voice: false, tones: false } : singSound()) }, stop);
+}
+
+// ---- playing a step ------------------------------------------------------------------
+// Each step in steps.json has a play list. Its parts run in order.
+// The signs are for the patient, so they are always in both languages: [Hindi, English].
+const SIGNS = {
+  listen: ['सुनिए', 'Listen'],
+  together: ['साथ में', 'Together'],
+  wait: ['रुकिए', 'Wait'],
+  turn: ['आपकी बारी', 'Your turn'],
+  tap: ['बाएँ हाथ से थपकी दीजिए', 'Tap with the left hand'],
+  sayAloud: ['चिकित्सक: यह वाक्य बोलकर सुनाएँ', 'Therapist: say the phrase aloud'],
+  askAloud: ['चिकित्सक: यह सवाल बोलकर पूछें', 'Therapist: ask this aloud'],
+  askOwn: ['चिकित्सक: इस वाक्य के बारे में एक सवाल पूछें', 'Therapist: ask a question about the phrase'],
+};
+// name is the main sign. tap adds the left hand line. question is shown as typed.
+function showSign(name, { tap = false, question = '' } = {}) {
+  const [hi, en] = SIGNS[name];
+  $('signHi').textContent = hi; $('signEn').textContent = en;
+  $('signQuestion').textContent = question;
+  $('signTap').textContent = tap ? SIGNS.tap.join(' · ') : '';
+  document.body.classList.toggle('noTap', !tap);
+  $('sign').hidden = false;
+}
+
+// "Speech-song" has the rhythm of the tune but an almost flat pitch. The chapter gives no
+// number, so 1 semitone between the notes is OUR APPROXIMATION. A therapist must check it.
+const SPEECH_SONG_SEMITONES = 1;
+const GAP = 600; // a short breath between two parts (ms)
+let questionTurn = 0; // goes through the therapist's questions one by one
+
+function pauseSeconds() { return progress.pause || (stepFile ? stepFile.pauseSeconds : 6); }
+function hasVoice() { return !!hindiVoice; }
+
+// Play one part of a step, then call done.
+function playPart(part, done) {
+  const tap = !!part.tap, hold = () => later(done, pauseSeconds() * 1000);
+
+  if (part.do === 'wait') {
+    showSign('wait');
+    later(done, (part.seconds === 'pause' ? pauseSeconds() : part.seconds) * 1000);
+    return;
+  }
+  if (part.do === 'turn') { // the app is silent; the tap marks go through the phrase once
+    showSign('turn', { tap });
+    if (tap) playBeats({ line: tuneLine(), voice: false, tones: false, tap }, done); else done();
+    return;
+  }
+  if (part.do === 'ask') {
+    const own = part.text === 'fromPhrase', list = current.questions;
+    const question = own ? list[questionTurn++ % list.length] : part.text; // undefined if there are none
+    if (!question) { showSign('askOwn'); hold(); return; }                 // never make one up
+    if (!hasVoice()) { showSign('askAloud', { question }); hold(); return; }
+    showSign('listen', { question });
+    const sung = part.sung && phraseToMelody(question, settings());
+    // A sung question the engine cannot read, such as one with numbers, is spoken instead.
+    if (sung && sung.ok) playBeats({ line: sung.timeline, voice: true, tones: singSound().tones, tap: false }, done);
+    else saySentence(question, done);
+    return;
+  }
+
+  // hum, sing, speechsong or speak
+  showSign(part.who === 'app' ? 'listen' : 'together', { tap });
+  if (part.do === 'speak') {
+    if (hasVoice()) saySentence(current.text, done); else { showSign('sayAloud'); hold(); }
+    return;
+  }
+  const line = part.do === 'speechsong' ? lineWith(SPEECH_SONG_SEMITONES) : tuneLine();
+  // 'fade' starts at full volume and is silent from about halfway. Tap marks go on. The chapter
+  // only says to fade, so "halfway" is our choice. A phrase of one syllable is too short to fade.
+  const volume = part.who === 'fade' ? (k) => Math.max(0, 1 - k / (line.length / 2)) : () => 1;
+  playBeats({ line, tap, volume, ...(part.do === 'hum' ? { voice: false, tones: true } : singSound()) }, done);
+}
+
+function playStep(step) {
+  startSound();
+  const parts = step.play.flatMap((p) => Array(p.times || 1).fill(p));
+  const next = (i) => {
+    if (i === parts.length) { if (parts[i - 1].do === 'turn') finish(); else stop(); return; }
+    // No extra gap before a wait or the patient's turn, so waits last as long as they say.
+    const after = parts[i + 1], gap = !after || ['wait', 'turn'].includes(after.do) ? 0 : GAP;
+    playPart(parts[i], () => later(() => next(i + 1), gap));
+  };
+  next(0);
+}
+
+// Help in steps that list firstSound: only the first syllable, then the patient's turn again.
+function playFirstSound() {
+  const step = stepNow(); if (!step) return;
+  const tap = !!step.play.find((p) => p.do === 'turn').tap;
+  startSound(); showSign('listen', { tap });
+  playBeats({ line: tuneLine().slice(0, 1), voice: true, tones: singSound().tones, tap }, () => { finish(); showSign('turn', { tap }); });
+}
+
+// The main Play button: the current step if this phrase is in progress, or else just the tune.
+function play() {
+  if (!current) return;
+  const step = stepNow();
+  if (step) playStep(step); else playTune();
 }
 
 // ---- saved phrases and packs ---------------------------------------------------
@@ -264,8 +410,8 @@ const PACK_KEY = 'mitgen.packs.v0';
 const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
 
 function changedPacks() { return read(PACK_KEY) || {}; }
-// A pack is a list of { text, flips, fade, splits }. flips is empty if no note was flipped by hand.
-// splits is missing on phrases saved before v1.1, and empty if no word was split by hand.
+// A pack is a list of { text, flips, fade, splits, questions }. flips is empty if no note was flipped by hand.
+// splits and questions are missing on phrases saved before v1.1; build() then uses empty ones.
 // fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
 function loadPack(id) {
   const plain = (list) => list.map((text) => ({ text, flips: [] }));
@@ -277,7 +423,7 @@ function storePack(id, list) {
 }
 
 let editing = null; // the text of the phrase being edited, if any
-function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade, p.splits); go('practice'); }
+function openPhrase(p) { $('phrase').value = p.text; build(p); go('practice'); }
 
 function renderSaved() {
   const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
@@ -308,8 +454,7 @@ function renderSaved() {
 function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
   if (!current) return;                                          // not a phrase we can use: convert() has said why
-  const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
-  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade, splits: current.splits };
+  const id = $('pack').value, phrase = phraseOnScreen(), text = phrase.text;
   let list = loadPack(id);
   let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
   if (at < 0) at = list.findIndex((p) => p.text === text);
@@ -335,14 +480,15 @@ $('restorePack').onclick = () => {
 // Where the therapist is up to, saved on this device after every tap:
 //   level      'I' to 'IV', or null until the therapist picks one
 //   place      the step inside that level (see practice.js)
-//   phrase     the phrase in progress, as { text, flips, fade, splits }, or null
+//   phrase     the phrase in progress, as { text, flips, fade, splits, questions }, or null
 //   left       the phrase just finished or dropped, as { text, result }, or null
 //   session    the open session, as { date, level, tries, correct }, or null
 //   countFrom  how many sessions were saved when this level began; earlier ones do not count
 //   rule       the therapist's own { percent, sessionsInARow }, or null to use steps.json
+//   pause      the therapist's own pause in seconds, or null to use steps.json
 const PROGRESS_KEY = 'remi.progress.v1', SESSIONS_KEY = 'remi.sessions.v1';
 let stepFile = null;
-let progress = { level: null, place: null, phrase: null, left: null, session: null, countFrom: 0, rule: null, ...read(PROGRESS_KEY) };
+let progress = { level: null, place: null, phrase: null, left: null, session: null, countFrom: 0, rule: null, pause: null, ...read(PROGRESS_KEY) };
 
 function savedSessions() { return read(SESSIONS_KEY) || []; }
 function saveProgress() { if (!write(PROGRESS_KEY, progress)) $('stepMsg').textContent = txt('save_failed'); }
@@ -353,8 +499,12 @@ function countedSessions() { return savedSessions().slice(progress.countFrom); }
 
 // Is the phrase on screen the one in progress?
 function onPhrase() { return !!(current && progress.phrase && current.text.trim() === progress.phrase.text); }
-function phraseOnScreen() { return { text: current.text.trim(), flips: flippedNotes(), fade: current.fade, splits: current.splits }; }
-// Remember flipped notes, splits and the fade level of the phrase in progress.
+// The step to play, or null if the phrase on screen is not in progress.
+function stepNow() {
+  const level = onPhrase() && levelNow();
+  return level ? level.steps.find((s) => s.id === progress.place.stepId) : null;
+}
+// Remember flipped notes, splits, questions and the fade level of the phrase in progress.
 function keepPhrase() { if (onPhrase()) { progress.phrase = phraseOnScreen(); saveProgress(); } }
 
 function startLevel(id) {
@@ -385,7 +535,10 @@ function renderSteps() {
   const level = levelNow(), show = (id, yes) => { $(id).hidden = !yes; };
   show('stepWarn', !stepFile.checkedByTherapist);
   show('levelPick', !level); show('levelNow', level);
-  renderSessions();
+  renderSessions(); $('pause').value = pauseSeconds();
+  const playing = stepNow(); // Play runs this step, if there is one
+  show('playHint', playing); show('tune', playing); show('silent', current && current.fade === 'text' && !playing);
+  if (playing) $('playHint').textContent = txt('play_step', { step: playing.id });
   if (!level) return;
 
   const { session, place, phrase, left } = progress, rule = moveUpRule(), last = !levelAfter();
@@ -412,6 +565,9 @@ function renderSteps() {
   $('stepOf').textContent = txt('step_of', { a: at + 1, b: level.steps.length });
   $('stepName').textContent = step.id + ' ' + step.name; $('stepWhat').textContent = step.what;
   show('stepReturned', place.returned);
+  show('songNote', step.play.some((p) => p.do === 'speechsong'));
+  show('noQuestions', step.play.some((p) => p.text === 'fromPhrase') && !(current && current.questions.length));
+  show('firstSound', step.help.includes('firstSound'));
   show('scoreHint', !session && !place.asking); show('scoreBox', session && !place.asking);
   show('askBox', place.asking); show('askBack', canGoBack(level, place));
 }
@@ -471,6 +627,17 @@ $('rulePercent').onchange = $('ruleSessions').onchange = () => {
   saveProgress(); renderSteps();
 };
 
+$('pause').onchange = () => {
+  progress.pause = Math.min(30, Math.max(1, Math.round(+$('pause').value) || stepFile.pauseSeconds));
+  saveProgress(); renderSteps();
+};
+// One question on each line. They belong to the phrase, so Save keeps them with it.
+$('questions').oninput = () => {
+  if (!current) return;
+  current.questions = $('questions').value.split('\n').map((q) => q.trim()).filter(Boolean);
+  $('saveMsg').textContent = ''; keepPhrase(); renderSteps();
+};
+
 async function loadSteps() {
   try { stepFile = await (await fetch('steps.json')).json(); } catch { $('stepFail').hidden = false; return; }
   $('level').replaceChildren(...stepFile.levels.map((l) => { const o = make('option', l.name); o.value = l.id; return o; }));
@@ -520,7 +687,7 @@ function showPatient() { go('practice'); document.body.classList.add('patient');
 function openPatient() {
   stop();
   // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
-  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, splits: current.splits, settings: settings(), mode: $('mode').value });
+  write(VIEW_KEY, { ...phraseOnScreen(), settings: settings(), mode: $('mode').value });
   showPatient();
 }
 $('toPatient').onclick = () => {
@@ -545,7 +712,7 @@ function restoreView() {
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
   if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
-  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade, v.splits);
+  updateLabels(); $('phrase').value = v.text; build(v);
   if (current) showPatient();
 }
 
@@ -653,10 +820,12 @@ document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { sto
 });
 
 // ---- demo screen, for filming --------------------------------------------------------
-// Shows only the syllables, the notes and Play. Close it with the x or the Esc key.
+// Shows only the syllables, the notes, the signs and Play. If a phrase is in progress, Play runs
+// its current step; otherwise it plays an example phrase. Close it with the x or the Esc key.
 function inDemo() { return document.body.classList.contains('demo'); }
 function openDemo() {
-  editing = null; $('phrase').value = 'मुझे पानी चाहिए'; convert(); go('practice');
+  if (!stepNow()) { editing = null; $('phrase').value = 'मुझे पानी चाहिए'; build({ text: 'मुझे पानी चाहिए', ...(progress.phrase && progress.phrase.text === 'मुझे पानी चाहिए' ? progress.phrase : {}) }); }
+  go('practice');
   document.body.classList.add('demo');
   // Full screen hides the browser's own bars. Some phones do not allow it, which is fine.
   try { document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported */ }
@@ -694,13 +863,15 @@ function showExample() {
 $('convert').onclick = () => { convert(); showResult(); };
 $('demo').onclick = openDemo;
 $('play').onclick = play;
+$('tune').onclick = playTune;
+$('firstSound').onclick = playFirstSound;
 $('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
 $('stop').onclick = stop;
 $('save').onclick = savePhrase;
 $('splitWord').onchange = showSplit;
 $('splitUse').onclick = useSplit;
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
-  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade, current.splits); // keep the therapist's flips and splits
+  updateLabels(); if (current) build(phraseOnScreen()); // keep what the therapist set for this phrase
 }));
 updateLabels(); showLanguage(); showExample(); go('practice'); restoreView();
 

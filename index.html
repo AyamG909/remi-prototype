@@ -61,7 +61,12 @@
     <div class="card" id="result" hidden>
       <div class="words" id="words" lang="hi"></div>
       <p class="small center therapistOnly" data-t="flip_hint"></p>
+      <div id="sign" role="status" hidden>
+        <b id="signHi" lang="hi"></b><span id="signEn" lang="en"></span>
+        <p id="signQuestion" lang="hi"></p><p id="signTap"></p>
+      </div>
       <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>चलाएँ · Play</button>
+      <p id="playHint" class="small center therapistOnly" hidden></p>
       <p id="silent" class="small center" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
       <button id="practised" class="secondary patientOnly"><b lang="hi">✓ मैंने अभ्यास किया</b><span lang="en">I practised</span></button>
       <p id="today" class="patientOnly" role="status"></p>
@@ -71,6 +76,7 @@
           <button id="save" class="secondary" data-t="save"></button>
         </div>
         <div class="msg good" id="saveMsg" role="status"></div>
+        <button id="tune" class="secondary" data-t="play_tune" hidden></button>
         <div class="field"><label for="fade" data-t="fade"></label>
           <select id="fade">
             <option value="full" data-t="fade_full"></option>
@@ -78,6 +84,11 @@
             <option value="text" data-t="fade_text"></option>
           </select></div>
         <p class="small" data-t="fade_hint"></p>
+        <details id="questionBox">
+          <summary data-t="questions_title"></summary>
+          <textarea id="questions" rows="3" lang="hi" aria-labelledby="questionHint"></textarea>
+          <p class="small" id="questionHint" data-t="questions_hint"></p>
+        </details>
         <details id="splitBox">
           <summary data-t="split_title"></summary>
           <div class="field"><label for="splitWord" data-t="split_word"></label> <select id="splitWord" lang="hi"></select></div>
@@ -115,6 +126,9 @@
           <p class="small" id="stepOf"></p>
           <h3 id="stepName" lang="en"></h3>
           <p id="stepWhat" lang="en"></p>
+          <p class="small" id="songNote" data-t="song_note" hidden></p>
+          <p class="small" id="noQuestions" data-t="no_questions" hidden></p>
+          <button id="firstSound" class="secondary" data-t="first_sound" hidden></button>
           <p class="small" id="stepReturned" data-t="step_returned" hidden></p>
           <p class="small" id="scoreHint" data-t="score_hint" hidden></p>
           <div class="row pair" id="scoreBox" hidden>
@@ -151,6 +165,7 @@
         </select></div>
       <div class="field"><label for="tie" data-t="tie"></label>
         <select id="tie"><option value="nonfinal" data-t="tie_nonfinal"></option><option value="leftmost" data-t="tie_left"></option><option value="rightmost" data-t="tie_right"></option></select></div>
+      <div class="field"><label for="pause" data-t="pause"></label> <input type="number" id="pause" min="1" max="30" step="1" inputmode="numeric"></div>
       <label class="crit"><input type="checkbox" id="fw"><span data-t="fw"></span></label>
       <p class="small" id="voiceInfo"></p>
     </details>
