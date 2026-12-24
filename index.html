@@ -239,47 +239,84 @@ function pickVoice() {
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } else pickVoice();
 
 // Say one piece of text: either one syllable or one whole word.
-function speak(text, pitchHigh, rate) {
-  if (!hindiVoice) return;
+// onStart runs when the voice really begins, onEnd when it finishes.
+let utterance = null; // kept here because some browsers lose the events otherwise
+function speak(text, pitchHigh, rate, onStart, onEnd) {
   const u = new SpeechSynthesisUtterance(text);
   u.voice = hindiVoice; u.lang = hindiVoice.lang;
   const ratio = Math.pow(2, +$('interval').value / 12);
   u.pitch = pitchHigh ? Math.min(2, 1 * ratio) : 1;
   u.rate = rate;
+  u.onstart = onStart; u.onend = onEnd; u.onerror = onEnd;
+  utterance = u;
   speechSynthesis.speak(u);
 }
+
+// Playing. The voice leads: a phone takes a moment to start speaking, so each tone and tap
+// mark waits for the voice to begin. Without a voice, the beats simply follow the clock.
+let run = 0;      // goes up on every play or stop, so late events from an old run are ignored
+let startWait = 1000; // how long to wait for the voice to report that it started (ms)
+let voiceLag = 0; // how long this voice took to start last time (ms); we ask that much earlier
 
 function play() {
   if (!current) return;
   stop();
   timeline = buildTimeline(current.words, settings());
-  const mode = $('mode').value;
+  const mode = $('mode').value, mine = run;
+  const useVoice = mode !== 'tone' && hindiVoice;
   playing = true;
   if (mode !== 'voice') {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
-    const t0 = ctx.currentTime + 0.05;
-    timeline.forEach((t) => tone(t.freqHz, t0 + t.startMs / 1000, t.durMs / 1000));
   }
-  timeline.forEach((t, k) => {
-    timers.push(setTimeout(() => {
-      document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
-      const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
-      if (mode === 'words') {
-        // Say the whole word once, on its first beat. The tone carries the high and low notes.
-        const firstBeat = k === 0 || timeline[k - 1].word !== t.word;
-        if (firstBeat) speak(current.words[t.word].text, false, Math.max(0.5, Math.min(1, 0.7 * +$('speed').value)));
-      } else if (mode !== 'tone') {
-        speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))));
-      }
-    }, t.startMs));
-    timers.push(setTimeout(() => { const dot = $('dot' + k); if (dot) dot.setAttribute('r', 7); }, t.startMs + t.durMs - 50));
-  });
-  const end = timeline[timeline.length - 1];
-  timers.push(setTimeout(stop, end.startMs + end.durMs + 100));
+  const later = (fn, ms) => timers.push(setTimeout(() => { if (run === mine) fn(); }, Math.max(0, ms)));
+  // Does this beat start a new piece of speech? Every syllable does, or only the first one of a word.
+  const speaksAt = (k) => useVoice && k < timeline.length && (mode !== 'words' || k === 0 || timeline[k - 1].word !== timeline[k].word);
+  let voiceBusy = false, whenVoiceEnds = null;
+
+  // Show the tap mark and sound the tone for beat k, then line up the next beat.
+  function beat(k) {
+    const t = timeline[k], began = performance.now();
+    document.querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
+    const dot = $('dot' + k); if (dot) dot.setAttribute('r', 11);
+    if (mode !== 'voice') tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000);
+    later(() => { const d = $('dot' + k); if (d) d.setAttribute('r', 7); }, t.durMs - 50);
+    const next = () => (k + 1 < timeline.length ? prepare(k + 1) : later(stop, began + t.durMs + 100 - performance.now()));
+    const speaksNext = speaksAt(k + 1), last = k + 1 === timeline.length;
+    later(() => {
+      // Never start new speech, or finish, while the voice is still talking.
+      if (voiceBusy && (speaksNext || last)) whenVoiceEnds = next; else next();
+    }, t.durMs - (speaksNext ? Math.min(voiceLag, t.durMs / 2) : 0));
+  }
+
+  // Ask the voice to speak if needed, and run the beat when it really starts.
+  function prepare(k) {
+    if (!speaksAt(k)) { beat(k); return; }
+    const t = timeline[k], asked = performance.now();
+    let started = false, ended = false;
+    const start = () => { if (started || run !== mine) return; started = true; beat(k); };
+    const end = () => {
+      if (ended || run !== mine) return;
+      ended = true; voiceBusy = false; start();
+      const fn = whenVoiceEnds; whenVoiceEnds = null; if (fn) fn();
+    };
+    const onStart = () => {
+      if (!started && run === mine) { voiceLag = performance.now() - asked; startWait = 1000; }
+      start();
+    };
+    voiceBusy = true;
+    if (mode === 'words') speak(current.words[t.word].text, false, Math.max(0.5, Math.min(1, 0.7 * +$('speed').value)), onStart, end);
+    else speak(t.text, t.pitch === 'H', Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), onStart, end);
+    // Some phones never report when the voice starts or ends. Then carry on by the clock,
+    // and wait less next time.
+    later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
+    later(end, startWait + t.durMs + 2000);
+  }
+  prepare(0);
 }
 
 function stop() {
+  run++;
   timers.forEach(clearTimeout); timers = [];
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   document.querySelectorAll('.syl.now').forEach((e) => e.classList.remove('now'));
