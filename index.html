@@ -37,8 +37,9 @@
   .ctl input[type=range] { grid-column:1 / -1; width:100%; }
   select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); }
   ul { list-style:none; padding:0; margin:0; } li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
-  li span { flex:1; font-size:1.3rem; } li button { min-height:38px; padding:6px 12px; font-size:.95rem; }
+  #saved li { flex-wrap:wrap; } li span { flex:1 1 100%; font-size:1.3rem; } li button { min-height:38px; padding:6px 12px; font-size:.95rem; }
   #steps h2 { font-size:1.1rem; margin:0 0 6px; } #steps h3 { font-size:1.1rem; margin:10px 0 2px; } #steps p { margin:4px 0; }
+  li small { white-space:nowrap; } button[hidden] { display:none; }
   .crit { display:flex; gap:10px; align-items:center; min-height:44px; } .crit input { width:22px; height:22px; flex:none; }
   .warn { color:#9a3412; font-weight:700; }
   /* Patient view: hide everything the therapist uses, and make the rest large. */
@@ -104,6 +105,7 @@
       <button id="stop" class="secondary therapistOnly">■ रोकें · Stop</button>
       <button id="save" class="secondary therapistOnly">सहेजें · Save</button>
     </div>
+    <div class="msg therapistOnly" id="saveMsg" role="status"></div>
     <button id="practised" class="secondary patientOnly">✓ मैंने अभ्यास किया · I practised</button>
     <p id="today" class="patientOnly" role="status"></p>
     <p class="small therapistOnly">किसी अक्षर को छूकर ऊँचा/नीचा बदलें · Tap a syllable to flip it between high and low.</p>
@@ -141,8 +143,11 @@
   </div>
 
   <div class="card therapistOnly">
-    <strong>सहेजे वाक्य · Saved phrases</strong>
+    <strong>सहेजे वाक्य · Saved phrases and packs</strong>
+    <div class="row"><label for="pack">Pack</label> <select id="pack"></select></div>
+    <p class="small">To add a phrase: choose a pack here, type the phrase at the top, press Convert, then Save. Flipped notes are saved too.</p>
     <ul id="saved"></ul>
+    <div class="row"><button id="restorePack" class="secondary">Put back the starter phrases</button></div>
   </div>
 
   <div class="card therapistOnly" id="steps">
@@ -202,14 +207,16 @@ function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((
 
 // Turn text into a melody, then put back any notes flipped by hand.
 function build(text, flips) {
-  stop();
+  stop(); $('saveMsg').textContent = '';
   const r = phraseToMelody(text, settings());
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error].hi + ' ' + ERROR_MESSAGES[r.error].en;
     $('result').hidden = true; current = null; return;
   }
   $('msg').textContent = '';
-  r.words.flatMap((w) => w.syllables).forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
+  const all = r.words.flatMap((w) => w.syllables);
+  // If the engine now splits this phrase differently, old flips would land on the wrong syllables: skip them.
+  if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
   current = { text, words: r.words };
   render();
 }
@@ -357,28 +364,74 @@ function stop() {
   playing = false;
 }
 
-// ---- saved phrases -----------------------------------------------------------
-const KEY = 'mitgen.saved.v0';
-function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } }
-function storeSaved(a) { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { $('msg').textContent = 'Could not save on this device.'; } }
-let editing = null; // the saved phrase being edited, if any
-function renderSaved() {
-  const ul = $('saved'); ul.innerHTML = '';
-  loadSaved().forEach((p, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span lang="hi">${p.replace(/</g, '&lt;')}</span>`;
-    const open = document.createElement('button'); open.textContent = 'खोलें';
-    open.onclick = () => { editing = null; $('phrase').value = p; convert(); };
-    const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Edit';
-    edit.onclick = () => {
-      $('phrase').value = p; convert(); editing = p; $('phrase').focus();
-      $('msg').textContent = 'Editing a saved phrase. Change it, then press Save.';
-    };
-    const del = document.createElement('button'); del.className = 'secondary'; del.textContent = 'हटाएँ';
-    del.onclick = () => { const a = loadSaved(); a.splice(i, 1); storeSaved(a); renderSaved(); };
-    li.append(open, edit, del); ul.appendChild(li);
-  });
+// ---- saved phrases and packs ---------------------------------------------------
+// The starter packs are the 20 test phrases. A pack is stored on this device only once it has
+// been changed, so packs nobody has edited pick up any new starter phrases we ship later.
+const STARTER = {
+  family: ['माँ', 'पापा', 'भैया', 'दादी', 'बहन', 'मेरा बेटा आ गया'],
+  needs: ['पानी दो', 'मुझे पानी चाहिए', 'भूख लगी है', 'दवाई दो', 'मुझे बैठना है', 'मुझे नींद आ रही है', 'घर चलो'],
+  greetings: ['नमस्ते', 'धन्यवाद', 'हाँ', 'नहीं', 'कैसे हैं आप', 'मैं ठीक हूँ', 'आज बारिश है'],
+};
+const PACK_NAMES = { mine: 'Saved phrases', family: 'Family', needs: 'Needs', greetings: 'Greetings' };
+const PACK_KEY = 'mitgen.packs.v0';
+const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
+
+function changedPacks() { return read(PACK_KEY) || {}; }
+// A pack is a list of { text, flips }. flips is empty if no note was flipped by hand.
+function loadPack(id) {
+  const plain = (list) => list.map((text) => ({ text, flips: [] }));
+  return changedPacks()[id] || plain(id === 'mine' ? read(OLD_SAVED_KEY) || [] : STARTER[id]);
 }
+function storePack(id, list) {
+  if (write(PACK_KEY, { ...changedPacks(), [id]: list })) return true;
+  $('saveMsg').textContent = 'Could not save on this device.'; return false;
+}
+
+let editing = null; // the text of the phrase being edited, if any
+function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips); scrollTo(0, 0); }
+
+function renderSaved() {
+  const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
+  if (!list.length) ul.append(make('li', 'No phrases here yet.', 'small'));
+  list.forEach((p, i) => {
+    const li = make('li'), text = make('span', p.text); text.lang = 'hi'; li.append(text);
+    if (p.flips.some(Boolean)) li.append(make('small', 'notes changed', 'small'));
+    const open = make('button', 'खोलें');
+    open.onclick = () => { editing = null; openPhrase(p); };
+    const edit = make('button', 'Edit', 'secondary');
+    edit.onclick = () => {
+      openPhrase(p); editing = p.text; $('phrase').focus();
+      $('msg').textContent = 'Editing a phrase. Change it, then press Save.';
+    };
+    const del = make('button', 'हटाएँ', 'secondary');
+    del.onclick = () => { storePack(id, loadPack(id).filter((_, k) => k !== i)); renderSaved(); };
+    li.append(open, edit, del); ul.append(li);
+  });
+  $('restorePack').hidden = id === 'mine' || !changedPacks()[id];
+}
+
+function savePhrase() {
+  if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
+  if (!current) return;                                          // not a phrase we can use: convert() has said why
+  const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
+  const phrase = { text, flips: flips.some(Boolean) ? flips : [] };
+  let list = loadPack(id);
+  let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
+  if (at < 0) at = list.findIndex((p) => p.text === text);
+  if (at >= 0) { list[at] = phrase; list = list.filter((p, k) => k === at || p.text !== text); } // replace, no duplicates
+  else list.unshift(phrase);
+  if (!storePack(id, list)) return;
+  editing = null; $('msg').textContent = '';
+  $('saveMsg').textContent = `Saved in the pack "${PACK_NAMES[id]}".`; renderSaved();
+}
+
+Object.entries(PACK_NAMES).forEach(([id, name]) => { const o = make('option', name); o.value = id; $('pack').append(o); });
+$('pack').onchange = () => { editing = null; renderSaved(); };
+$('restorePack').onclick = () => {
+  const id = $('pack').value;
+  if (!confirm(`Put back the starter phrases in "${PACK_NAMES[id]}"? Your changes to this pack will be lost.`)) return;
+  const packs = changedPacks(); delete packs[id]; write(PACK_KEY, packs); renderSaved();
+};
 
 // ---- practice steps ------------------------------------------------------------
 // The steps live in steps.json, so the real ones can replace the placeholders without
@@ -590,16 +643,7 @@ $('convert').onclick = convert;
 $('demo').onclick = () => { editing = null; $('phrase').value = 'मुझे पानी चाहिए'; convert(); play(); };
 $('play').onclick = play;
 $('stop').onclick = stop;
-$('save').onclick = () => {
-  if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
-  if (!current) return;                                          // not a phrase we can use: convert() has said why
-  const p = current.text.trim();
-  let a = loadSaved();
-  const at = editing === null ? -1 : a.indexOf(editing);
-  if (at >= 0) { a[at] = p; a = [...new Set(a)]; } // replace the old wording, without duplicates
-  else if (!a.includes(p)) a.unshift(p);
-  editing = null; $('msg').textContent = ''; storeSaved(a); renderSaved();
-};
+$('save').onclick = savePhrase;
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
   updateLabels(); if (current) build(current.text, flippedNotes()); // keep the therapist's flipped notes
 }));
