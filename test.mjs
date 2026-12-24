@@ -62,6 +62,27 @@ for (const [hi, sylKey, melKey] of EXTRA) {
 }
 console.log(`New v1.1 cases:        ${extraOk}/${EXTRA.length}`);
 
+// The two melodies side by side: [Hindi, stress, natural].
+const MODES = [
+  ['मुझे पानी चाहिए', 'L H / H L / H L L', 'L H / L H / H L L'],
+  ['मुझे बैठना है', 'L H / H L / L', 'L H / H L / L'],
+  ['पानी दो', 'H L / H', 'L H / H'],
+  ['दवाई दो', 'L H L / H', 'L L H / H'],
+  ['घर चलो', 'H / L H', 'H / H L'],
+  ['कैसे हैं आप', 'H L / H / H', 'L L / H / H'],
+  ['मुझे नींद आ रही है', 'L H / H / H / L H / L', 'L H / H / H / L L / L'],
+  ['मेरा बेटा आ गया', 'H L / H L / H / L H', 'L H / L H / H / L L'],
+  ['माँ को दवाई दो', 'H / H / L H L / H', 'L / H / L L H / H'],
+  ['नमस्ते', 'L H L', 'L H L'], // one word: natural uses the stress result
+];
+let stressOk = 0, naturalOk = 0;
+for (const [hi, stress, natural] of MODES) {
+  const a = describe(phraseToMelody(hi)).mel, b = describe(phraseToMelody(hi, { melodyMode: 'natural' })).mel;
+  if (a === stress) stressOk++; else console.log(`MISMATCH stress ${hi}: want ${stress}, got ${a}`);
+  if (b === natural) naturalOk++; else console.log(`MISMATCH natural ${hi}: want ${natural}, got ${b}`);
+}
+console.log(`Melody modes:          stress ${stressOk}/${MODES.length}, natural ${naturalOk}/${MODES.length}`);
+
 // Splits: good ones are read, bad ones give a clear error, and the therapist's split wins.
 const badSplits = [
   ['करवटें', 'करव-टें'],    // first piece has two syllables

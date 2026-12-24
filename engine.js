@@ -13,7 +13,8 @@ export const DEFAULTS = {
   intervalSemitones: 3,
   syllablesPerSecond: 1,
   tieRule: 'nonfinal', // 'nonfinal' | 'leftmost' | 'rightmost' (see assignPitch)
-  functionWordsLow: false,
+  functionWordsLow: false, // only used by the 'stress' melody
+  melodyMode: 'stress', // 'stress' (heaviest syllable high) | 'natural' (see naturalMelody)
   splits: {}, // the therapist's own splits, such as { 'करवटें': 'कर-व-टें' }. These win over EXCEPTIONS.
 };
 
@@ -22,6 +23,11 @@ export const FUNCTION_WORDS = new Set(['है', 'हैं', 'को', 'का'
 
 // When one of these ends a phrase of two or more words, all its syllables are low.
 export const FINAL_LOW = new Set(['है', 'हैं', 'हूँ', 'हूं', 'हो', 'था', 'थी', 'थे', 'थीं']);
+
+// For the 'natural' melody: words that join the word before them.
+const JOINS_BEFORE = new Set(['ने', 'को', 'में', 'से', 'का', 'की', 'के', 'पर', 'तो', 'भी', ...FINAL_LOW]);
+// For the 'natural' melody: closing words that take the word before them into the last group.
+const CLOSING = new Set([...FINAL_LOW, 'रहा', 'रही', 'रहे', 'गया', 'गई', 'गए']);
 
 // Words the rules split wrongly, with the right split. A Hindi speaker must check these and
 // adds to this list. Each piece between hyphens is one syllable.
@@ -200,6 +206,23 @@ function assignPitch(syllables, word, settings) {
   syllables[best].pitch = 'H';
 }
 
+// The other melody, 'natural', follows how a Hindi sentence is usually said: each group of words
+// starts low and rises at its end, and the last group falls. It is still being tested.
+//   last group      the last word, plus the word before it for as long as the group begins with a
+//                   closing word such as है or रही. First syllable high, the rest low.
+//   earlier groups  one word each, plus any small words that join it. Last syllable high, the rest low.
+function naturalMelody(words) {
+  let start = words.length - 1; // where the last group begins
+  while (start > 0 && CLOSING.has(words[start].text)) start--;
+  const groups = [];
+  words.slice(0, start).forEach((w) => {
+    if (groups.length && JOINS_BEFORE.has(w.text)) groups[groups.length - 1].push(...w.syllables);
+    else groups.push([...w.syllables]);
+  });
+  groups.forEach((g) => g.forEach((sy, i) => { sy.pitch = i === g.length - 1 ? 'H' : 'L'; }));
+  words.slice(start).flatMap((w) => w.syllables).forEach((sy, i) => { sy.pitch = i === 0 ? 'H' : 'L'; });
+}
+
 export function noteName(hz) {
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const midi = Math.round(69 + 12 * Math.log2(hz / 440));
@@ -252,7 +275,9 @@ export function phraseToMelody(text, settings = {}) {
   }
   if (!words.length) return { ok: false, error: 'empty' };
   const last = words[words.length - 1];
-  if (words.length > 1 && FINAL_LOW.has(last.text)) last.syllables.forEach((sy) => { sy.pitch = 'L'; });
+  // A phrase of one word always uses the 'stress' result: the research did not cover it.
+  if (words.length > 1 && s.melodyMode === 'natural') naturalMelody(words);
+  else if (words.length > 1 && FINAL_LOW.has(last.text)) last.syllables.forEach((sy) => { sy.pitch = 'L'; });
   return { ok: true, words, timeline: buildTimeline(words, s), settings: s };
 }
 

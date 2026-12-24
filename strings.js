@@ -26,6 +26,9 @@ export const TEXT = {
   need_phrase: ['Convert a phrase first.', 'पहले कोई वाक्य बदलें।'],
   save_failed: ['Could not save on this device.', 'इस डिवाइस पर सहेजा नहीं जा सका।'],
 
+  melody: ['Melody', 'धुन'],
+  melody_stress: ['Heaviest syllable high', 'सबसे भारी अक्षर ऊँचा'],
+  melody_natural: ['Natural Hindi (being tested)', 'स्वाभाविक हिन्दी (जाँच जारी)'],
   fade: ['Fade level', 'सहायता का स्तर'],
   fade_full: ['1. Full melody', '1. पूरी धुन'],
   fade_half: ['2. Half the interval', '2. आधा अंतर'],

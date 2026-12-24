@@ -26,7 +26,7 @@ function txt(key, parts = {}) {
 }
 
 // ---- the phrase and its melody ---------------------------------------------------
-let current = null;   // { text, words, fade, splits, questions }
+let current = null;   // { text, words, fade, splits, questions, melody }
 let timeline = [];
 let timers = [];
 let ctx = null;
@@ -56,18 +56,19 @@ function showResult() { if (current) $('result').scrollIntoView({ block: 'start'
 // The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
 function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
 
-// The phrase on screen in the form that is saved: { text, flips, fade, splits, questions }.
+// The phrase on screen in the form that is saved: { text, flips, fade, splits, questions, melody }.
 function phraseOnScreen() {
-  const flips = flippedNotes(), { text, fade, splits, questions } = current;
-  return { text: text.trim(), flips: flips.some(Boolean) ? flips : [], fade, splits, questions };
+  const flips = flippedNotes(), { text, fade, splits, questions, melody } = current;
+  return { text: text.trim(), flips: flips.some(Boolean) ? flips : [], fade, splits, questions, melody };
 }
 
 // Turn a phrase into a melody, then put back any notes flipped by hand. Only text is needed.
 // splits holds the therapist's own splits for words in this phrase, as { word: 'कर-व-टें' }.
 // questions holds the therapist's own questions about the phrase, for steps III.3 and IV.4.
-function build({ text, flips = [], fade = 'full', splits = {}, questions = [] }) {
+// melody is 'stress' or 'natural' (see engine.js). Notes flipped by hand win over both.
+function build({ text, flips = [], fade = 'full', splits = {}, questions = [], melody = 'stress' }) {
   stop(); $('saveMsg').textContent = '';
-  const r = phraseToMelody(text, { ...settings(), splits });
+  const r = phraseToMelody(text, { ...settings(), splits, melodyMode: melody });
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error][lang];
     $('result').hidden = $('patientCard').hidden = true; current = null; renderSteps(); return;
@@ -80,7 +81,7 @@ function build({ text, flips = [], fade = 'full', splits = {}, questions = [] })
   if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
   // Forget splits for words that are no longer in the phrase.
   const used = Object.entries(splits).filter(([word]) => r.words.some((w) => w.text === word));
-  current = { text, words: r.words, fade, splits: Object.fromEntries(used), questions };
+  current = { text, words: r.words, fade, splits: Object.fromEntries(used), questions, melody };
   $('questions').value = questions.join('\n');
   render(); fillSplitBox();
 }
@@ -142,7 +143,7 @@ function render() {
     });
     box.append(wd);
   });
-  $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text' || !!stepNow();
+  $('melody').value = current.melody; $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text' || !!stepNow();
   $('result').hidden = $('patientCard').hidden = false;
   keepPhrase(); renderSteps();
 }
@@ -349,7 +350,7 @@ function playPart(part, done) {
     if (!question) { showSign('askOwn'); hold(); return; }                 // never make one up
     if (!hasVoice()) { showSign('askAloud', { question }); hold(); return; }
     showSign('listen', { question });
-    const sung = part.sung && phraseToMelody(question, settings());
+    const sung = part.sung && phraseToMelody(question, { ...settings(), melodyMode: current.melody });
     // A sung question the engine cannot read, such as one with numbers, is spoken instead.
     if (sung && sung.ok) playBeats({ line: sung.timeline, voice: true, tones: singSound().tones, tap: false }, done);
     else saySentence(question, done);
@@ -410,8 +411,8 @@ const PACK_KEY = 'mitgen.packs.v0';
 const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
 
 function changedPacks() { return read(PACK_KEY) || {}; }
-// A pack is a list of { text, flips, fade, splits, questions }. flips is empty if no note was flipped by hand.
-// splits and questions are missing on phrases saved before v1.1; build() then uses empty ones.
+// A pack is a list of { text, flips, fade, splits, questions, melody }. flips is empty if no note was flipped by hand.
+// splits, questions and melody are missing on phrases saved before v1.1; build() fills them in.
 // fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
 function loadPack(id) {
   const plain = (list) => list.map((text) => ({ text, flips: [] }));
@@ -433,6 +434,7 @@ function renderSaved() {
     const tags = [];
     if (p.flips.some(Boolean)) tags.push(txt('tag_flips'));
     if (p.splits && Object.keys(p.splits).length) tags.push(txt('tag_split'));
+    if (p.melody === 'natural') tags.push(txt('melody_natural'));
     if (p.fade === 'half') tags.push(txt('tag_fade', { n: 2 }));
     if (p.fade === 'text') tags.push(txt('tag_fade', { n: 3 }));
     if (tags.length) li.append(make('small', tags.join(', '), 'small'));
@@ -480,7 +482,7 @@ $('restorePack').onclick = () => {
 // Where the therapist is up to, saved on this device after every tap:
 //   level      'I' to 'IV', or null until the therapist picks one
 //   place      the step inside that level (see practice.js)
-//   phrase     the phrase in progress, as { text, flips, fade, splits, questions }, or null
+//   phrase     the phrase in progress, as { text, flips, fade, splits, questions, melody }, or null
 //   left       the phrase just finished or dropped, as { text, result }, or null
 //   session    the open session, as { date, level, tries, correct }, or null
 //   countFrom  how many sessions were saved when this level began; earlier ones do not count
@@ -866,6 +868,7 @@ $('play').onclick = play;
 $('tune').onclick = playTune;
 $('firstSound').onclick = playFirstSound;
 $('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
+$('melody').onchange = () => { if (current) build({ ...phraseOnScreen(), melody: $('melody').value }); };
 $('stop').onclick = stop;
 $('save').onclick = savePhrase;
 $('splitWord').onchange = showSplit;
