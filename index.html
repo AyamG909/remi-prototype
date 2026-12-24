@@ -78,6 +78,14 @@
             <option value="text" data-t="fade_text"></option>
           </select></div>
         <p class="small" data-t="fade_hint"></p>
+        <details id="splitBox">
+          <summary data-t="split_title"></summary>
+          <div class="field"><label for="splitWord" data-t="split_word"></label> <select id="splitWord" lang="hi"></select></div>
+          <div class="field"><label for="splitInput" data-t="split_input"></label> <input id="splitInput" lang="hi" autocomplete="off"></div>
+          <button id="splitUse" class="secondary" data-t="split_use"></button>
+          <div class="msg" id="splitMsg" role="status"></div>
+          <p class="small" data-t="split_hint"></p>
+        </details>
       </div>
     </div>
 
@@ -96,7 +104,7 @@
           <option value="tone" data-t="sound_tone"></option>
         </select></div>
       <div class="field"><label for="tie" data-t="tie"></label>
-        <select id="tie"><option value="leftmost" data-t="tie_left"></option><option value="rightmost" data-t="tie_right"></option></select></div>
+        <select id="tie"><option value="nonfinal" data-t="tie_nonfinal"></option><option value="leftmost" data-t="tie_left"></option><option value="rightmost" data-t="tie_right"></option></select></div>
       <label class="crit"><input type="checkbox" id="fw"><span data-t="fw"></span></label>
       <p class="small" id="voiceInfo"></p>
     </details>

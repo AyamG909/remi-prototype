@@ -6,22 +6,35 @@
 //
 // Rules follow the build spec: schwa deletion (final, then V C _ C V right to left),
 // syllable = one vowel nucleus, weight = vowel length (1 or 2) + closing consonants,
-// heaviest syllable in each word gets the high note.
+// heaviest syllable in each word gets the high note. A final है (or हूँ, था...) is low.
 
 export const DEFAULTS = {
   lowHz: 220,
   intervalSemitones: 3,
   syllablesPerSecond: 1,
-  tieRule: 'leftmost', // 'leftmost' | 'rightmost'
+  tieRule: 'nonfinal', // 'nonfinal' | 'leftmost' | 'rightmost' (see assignPitch)
   functionWordsLow: false,
+  splits: {}, // the therapist's own splits, such as { 'करवटें': 'कर-व-टें' }. These win over EXCEPTIONS.
 };
 
 // One-syllable function words. Only used when settings.functionWordsLow is true.
 export const FUNCTION_WORDS = new Set(['है', 'हैं', 'को', 'का', 'के', 'की', 'से', 'में', 'पर', 'था', 'थी', 'थे', 'हो', 'भी', 'ने']);
 
-// Words where schwa deletion is known to go wrong. A Hindi speaker adds to this list.
-// Value = the word's phones are left exactly as written (no deletion at all).
-export const EXCEPTIONS = new Set([]);
+// When one of these ends a phrase of two or more words, all its syllables are low.
+export const FINAL_LOW = new Set(['है', 'हैं', 'हूँ', 'हूं', 'हो', 'था', 'थी', 'थे', 'थीं']);
+
+// Words the rules split wrongly, with the right split. A Hindi speaker must check these and
+// adds to this list. Each piece between hyphens is one syllable.
+export const EXCEPTIONS = new Map([
+  ['महानगर', 'म-हा-न-गर'],
+  ['कमलनयन', 'क-मल-न-यन'],
+  ['करवटें', 'कर-व-टें'],
+  ['अनुकरण', 'अ-नु-क-रण'],
+  ['प्रगति', 'प्र-ग-ति'],
+]);
+
+// Other spellings of the same word: [as typed, as used].
+const SPELLINGS = new Map([['चाहिये', 'चाहिए']]);
 
 const NUKTA = '\u093C';
 const VIRAMA = '\u094D';
@@ -150,13 +163,40 @@ function finishSyllable({ onset, nucleus, coda }) {
   return { text: dev, translit, w, weight: w <= 1 ? 'L' : w === 2 ? 'H' : 'S', pitch: 'L' };
 }
 
-// Step 7: one high note per word.
+// Read a split such as "कर-व-टें" for the word "करवटें". Returns { ok:true, syllables }, or
+// { ok:false, error:'split' } if the pieces do not join up to the word, or if any piece is
+// not exactly one syllable. A piece may not start with a vowel sign or other mark, because
+// the mark would have no letter to sit on and its sound would be lost.
+export function readSplit(word, split) {
+  const bad = { ok: false, error: 'split', word };
+  const tidy = (t) => String(t).normalize('NFD').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  const pieces = tidy(split).split('-').map((p) => p.trim());
+  if (pieces.join('') !== tidy(word)) return bad;
+  const syllables = [];
+  for (const piece of pieces) {
+    if (/^\p{M}/u.test(piece)) return bad;
+    const found = syllabify(deleteSchwa(parseWord(piece)));
+    if (found.length !== 1) return bad;
+    syllables.push(found[0]);
+  }
+  return { ok: true, syllables };
+}
+
+// Step 7: one high note per word, on the heaviest syllable. If several are equally heavy:
+//   nonfinal  = the rightmost of them that is not the last syllable of the word (the default)
+//   leftmost  = the first of them
+//   rightmost = the last of them
 function assignPitch(syllables, word, settings) {
   if (settings.functionWordsLow && syllables.length === 1 && FUNCTION_WORDS.has(word)) return;
-  let best = 0;
-  syllables.forEach((s, i) => {
-    if (s.w > syllables[best].w || (s.w === syllables[best].w && settings.tieRule === 'rightmost')) best = i;
-  });
+  const top = Math.max(...syllables.map((s) => s.w));
+  const tied = syllables.map((_, i) => i).filter((i) => syllables[i].w === top); // places, left to right
+  let best;
+  if (settings.tieRule === 'leftmost') best = tied[0];
+  else if (settings.tieRule === 'rightmost') best = tied[tied.length - 1];
+  else {
+    const notLast = tied.filter((i) => i < syllables.length - 1);
+    best = notLast.length ? notLast[notLast.length - 1] : tied[0]; // the last syllable wins only if alone
+  }
   syllables[best].pitch = 'H';
 }
 
@@ -196,15 +236,23 @@ export function phraseToMelody(text, settings = {}) {
   const words = [];
   for (const tok of tokens) {
     if (!/[\u0900-\u097F]/.test(tok) || /[0-9\u0966-\u096F]/.test(tok)) return { ok: false, error: 'unsupported' };
-    let ph = parseWord(tok);
-    if (!ph.length) continue;
-    if (!EXCEPTIONS.has(tok.normalize('NFC'))) ph = deleteSchwa(ph);
-    const syllables = syllabify(ph);
+    const typed = tok.normalize('NFC'), word = SPELLINGS.get(typed) || typed;
+    const split = (s.splits && s.splits[word]) || EXCEPTIONS.get(word);
+    let syllables;
+    if (split) {
+      const r = readSplit(word, split);
+      if (!r.ok) return r;
+      syllables = r.syllables;
+    } else {
+      syllables = syllabify(deleteSchwa(parseWord(word.normalize('NFD'))));
+    }
     if (!syllables.length) continue;
-    assignPitch(syllables, tok.normalize('NFC'), s);
-    words.push({ text: tok.normalize('NFC'), syllables });
+    assignPitch(syllables, word, s);
+    words.push({ text: word, syllables });
   }
   if (!words.length) return { ok: false, error: 'empty' };
+  const last = words[words.length - 1];
+  if (words.length > 1 && FINAL_LOW.has(last.text)) last.syllables.forEach((sy) => { sy.pitch = 'L'; });
   return { ok: true, words, timeline: buildTimeline(words, s), settings: s };
 }
 
@@ -212,6 +260,7 @@ export const ERROR_MESSAGES = {
   empty: { hi: 'कृपया हिन्दी वाक्य लिखें।', en: 'Please type a Hindi phrase.' },
   latin: { hi: 'कृपया देवनागरी में लिखें (जैसे: मुझे पानी चाहिए)।', en: 'Please type in Devanagari (for example: मुझे पानी चाहिए).' },
   unsupported: { hi: 'इस वाक्य में अक्षर या चिह्न समझ नहीं आए। केवल हिन्दी शब्द लिखें।', en: 'Some characters are not supported. Use Hindi words only.' },
+  split: { hi: 'यह बँटवारा सही नहीं है। हर हिस्से में एक ही अक्षर-ध्वनि हो और सब हिस्से जुड़कर वही शब्द बनाएँ (जैसे: कर-व-टें)।', en: 'That split does not work. Each piece must be one syllable, and the pieces must join up to the same word (for example: कर-व-टें).' },
 };
 
 // Compact text form used by the test key: "mu(L) jhe(H) / paa(H) nee(H)" and "L H / H L".

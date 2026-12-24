@@ -28,6 +28,8 @@ button:active:not(:disabled) { transform:translateY(1px); }
 :focus-visible { outline:3px solid var(--high); outline-offset:2px; }
 textarea { width:100%; font:inherit; font-size:1.6rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; resize:vertical; background:#fff; color:inherit; }
 select { font:inherit; color:inherit; background:#fff; padding:8px 10px; min-height:44px; max-width:100%; border-radius:10px; border:1px solid var(--line); }
+#splitInput { font:inherit; font-size:1.3rem; color:inherit; padding:6px 10px; min-height:44px; width:220px; max-width:100%; border:1px solid var(--line); border-radius:10px; }
+#splitBox { margin-top:12px; }
 .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
 .pair button { flex:1; }
 .field { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; margin:12px 0 4px; }

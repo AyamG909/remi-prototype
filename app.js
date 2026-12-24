@@ -1,6 +1,6 @@
 // The app: everything on screen and every sound. The Hindi rules are in engine.js, the menu
 // text is in strings.js, and the practice steps are in steps.json.
-import { phraseToMelody, buildTimeline, noteName, ERROR_MESSAGES } from './engine.js';
+import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,7 @@ function txt(key, parts = {}) {
 }
 
 // ---- the phrase and its melody ---------------------------------------------------
-let current = null;   // { text, words, fade }
+let current = null;   // { text, words, fade, splits }
 let timeline = [];
 let timers = [];
 let ctx = null;
@@ -48,8 +48,12 @@ function updateLabels() {
   $('intervalV').textContent = $('interval').value + ' st';
 }
 
-// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level.
-function convert() { build($('phrase').value, [], editing !== null && current ? current.fade : 'full'); }
+// A new phrase starts at the full melody. Rewording a phrase from a pack keeps its fade level
+// and the splits of its words.
+function convert() {
+  const keep = editing !== null && current;
+  build($('phrase').value, [], keep ? current.fade : 'full', keep ? current.splits : {});
+}
 
 // Bring the tune into view; on a phone it can start below the edge of the screen.
 function showResult() { if (current) $('result').scrollIntoView({ block: 'start' }); }
@@ -58,9 +62,10 @@ function showResult() { if (current) $('result').scrollIntoView({ block: 'start'
 function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
 
 // Turn text into a melody, then put back any notes flipped by hand.
-function build(text, flips, fade) {
+// splits holds the therapist's own splits for words in this phrase, as { word: 'कर-व-टें' }.
+function build(text, flips, fade, splits = {}) {
   stop(); $('saveMsg').textContent = '';
-  const r = phraseToMelody(text, settings());
+  const r = phraseToMelody(text, { ...settings(), splits });
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error][lang];
     $('result').hidden = $('patientCard').hidden = true; current = null; return;
@@ -68,9 +73,37 @@ function build(text, flips, fade) {
   $('msg').textContent = '';
   const all = r.words.flatMap((w) => w.syllables);
   // If the engine now splits this phrase differently, old flips would land on the wrong syllables: skip them.
+  // This is also what clears them when the therapist's split changes the number of syllables.
+  all.forEach((s) => { s.auto = s.pitch; }); // the note the rules chose, so a flip can be undone
   if (flips.length === all.length) all.forEach((s, i) => { if (flips[i]) s.pitch = s.manual = flips[i]; });
-  current = { text, words: r.words, fade: fade || 'full' };
-  render();
+  // Forget splits for words that are no longer in the phrase.
+  const used = Object.entries(splits).filter(([word]) => r.words.some((w) => w.text === word));
+  current = { text, words: r.words, fade: fade || 'full', splits: Object.fromEntries(used) };
+  render(); fillSplitBox();
+}
+
+// ---- the therapist's own split of a word --------------------------------------------
+// List each word of the phrase once, and stay on the same word if it is still there.
+function fillSplitBox() {
+  const pick = $('splitWord'), before = pick.value, words = [...new Set(current.words.map((w) => w.text))];
+  pick.replaceChildren(...words.map((w) => { const o = make('option', w); o.value = w; return o; }));
+  if (words.includes(before)) pick.value = before;
+  showSplit();
+}
+// Show the split in use, or the plain word, ready for hyphens to be typed in.
+function showSplit() {
+  const word = $('splitWord').value;
+  $('splitInput').value = current.splits[word] || EXCEPTIONS.get(word) || word;
+  $('splitMsg').textContent = '';
+}
+function useSplit() {
+  if (!current) return;
+  const word = $('splitWord').value, typed = $('splitInput').value.normalize('NFC').replace(/\s/g, '');
+  const splits = { ...current.splits };
+  if (!typed || typed === word) delete splits[word]; // no hyphens: back to the automatic split
+  else if (readSplit(word, typed).ok) splits[word] = typed;
+  else { $('splitMsg').textContent = ERROR_MESSAGES.split[lang]; return; }
+  build(current.text, flippedNotes(), current.fade, splits);
 }
 
 // One tile per syllable. A high tile sits higher on the page, so the row draws the tune.
@@ -94,7 +127,7 @@ function render() {
       const flip = () => {
         if (inPatientView() || inDemo()) return; // only the therapist can flip notes
         s.pitch = s.pitch === 'H' ? 'L' : 'H';
-        s.manual = s.manual ? null : s.pitch; // a second tap undoes the flip
+        s.manual = s.pitch === s.auto ? null : s.pitch; // a second tap undoes the flip
         stop(); $('saveMsg').textContent = ''; render();
       };
       el.onclick = flip;
@@ -228,7 +261,8 @@ const PACK_KEY = 'mitgen.packs.v0';
 const OLD_SAVED_KEY = 'mitgen.saved.v0'; // the plain list used before there were packs
 
 function changedPacks() { return read(PACK_KEY) || {}; }
-// A pack is a list of { text, flips, fade }. flips is empty if no note was flipped by hand.
+// A pack is a list of { text, flips, fade, splits }. flips is empty if no note was flipped by hand.
+// splits is missing on phrases saved before v1.1, and empty if no word was split by hand.
 // fade is 'full', 'half' or 'text'; a phrase without one is 'full'.
 function loadPack(id) {
   const plain = (list) => list.map((text) => ({ text, flips: [] }));
@@ -240,7 +274,7 @@ function storePack(id, list) {
 }
 
 let editing = null; // the text of the phrase being edited, if any
-function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade); go('practice'); }
+function openPhrase(p) { $('phrase').value = p.text; build(p.text, p.flips, p.fade, p.splits); go('practice'); }
 
 function renderSaved() {
   const ul = $('saved'), id = $('pack').value, list = loadPack(id); ul.innerHTML = '';
@@ -249,6 +283,7 @@ function renderSaved() {
     const li = make('li'), text = make('span', p.text); text.lang = 'hi'; li.append(text);
     const tags = [];
     if (p.flips.some(Boolean)) tags.push(txt('tag_flips'));
+    if (p.splits && Object.keys(p.splits).length) tags.push(txt('tag_split'));
     if (p.fade === 'half') tags.push(txt('tag_fade', { n: 2 }));
     if (p.fade === 'text') tags.push(txt('tag_fade', { n: 3 }));
     if (tags.length) li.append(make('small', tags.join(', '), 'small'));
@@ -271,7 +306,7 @@ function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
   if (!current) return;                                          // not a phrase we can use: convert() has said why
   const id = $('pack').value, text = current.text.trim(), flips = flippedNotes();
-  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade };
+  const phrase = { text, flips: flips.some(Boolean) ? flips : [], fade: current.fade, splits: current.splits };
   let list = loadPack(id);
   let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
   if (at < 0) at = list.findIndex((p) => p.text === text);
@@ -394,7 +429,7 @@ function showPatient() { go('practice'); document.body.classList.add('patient');
 function openPatient() {
   stop();
   // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
-  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, settings: settings(), mode: $('mode').value });
+  write(VIEW_KEY, { text: current.text, flips: flippedNotes(), fade: current.fade, splits: current.splits, settings: settings(), mode: $('mode').value });
   showPatient();
 }
 $('toPatient').onclick = () => {
@@ -416,7 +451,7 @@ function restoreView() {
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
   if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
-  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade);
+  updateLabels(); $('phrase').value = v.text; build(v.text, v.flips, v.fade, v.splits);
   if (current) showPatient();
 }
 
@@ -533,7 +568,7 @@ function showLanguage() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = txt(el.dataset.t); });
   $('lang').textContent = lang === 'hi' ? 'English' : 'हिन्दी'; // the button names the other language
-  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = '';
+  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('splitMsg').textContent = '';
   pickVoice(); renderSaved(); renderSteps(); showToday();
 }
 $('lang').onclick = () => { lang = lang === 'hi' ? 'en' : 'hi'; write(LANG_KEY, lang); showLanguage(); };
@@ -555,8 +590,10 @@ $('play').onclick = play;
 $('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
 $('stop').onclick = stop;
 $('save').onclick = savePhrase;
+$('splitWord').onchange = showSplit;
+$('splitUse').onclick = useSplit;
 ['speed', 'low', 'interval', 'tie', 'fw'].forEach((id) => $(id).addEventListener('input', () => {
-  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade); // keep the therapist's flipped notes
+  updateLabels(); if (current) build(current.text, flippedNotes(), current.fade, current.splits); // keep the therapist's flips and splits
 }));
 updateLabels(); showLanguage(); showExample(); go('practice'); restoreView();
 

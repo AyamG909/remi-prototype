@@ -1,7 +1,7 @@
 // Run: node test.mjs
 // The answer key is the 20-phrase table from the build spec. Those splits were MY GUESSES.
 // A Hindi speaker must correct them; edit KEY below and re-run.
-import { phraseToMelody, describe, buildTimeline, noteName, DEFAULTS } from './engine.js';
+import { phraseToMelody, readSplit, describe, buildTimeline, noteName, DEFAULTS, EXCEPTIONS } from './engine.js';
 
 // [Hindi, syllables and weights, melody]
 const KEY = [
@@ -12,18 +12,18 @@ const KEY = [
   ['बहन', 'ba(L) han(H)', 'L H'],
   ['पानी दो', 'paa(H) nee(H) / do(H)', 'H L / H'],
   ['मुझे पानी चाहिए', 'mu(L) jhe(H) / paa(H) nee(H) / chaa(H) hi(L) e(H)', 'L H / H L / H L L'],
-  ['भूख लगी है', 'bhookh(S) / la(L) gee(H) / hai(H)', 'H / L H / H'],
+  ['भूख लगी है', 'bhookh(S) / la(L) gee(H) / hai(H)', 'H / L H / L'],
   ['दवाई दो', 'da(L) vaa(H) ee(H) / do(H)', 'L H L / H'],
-  ['मुझे बैठना है', 'mu(L) jhe(H) / baith(S) naa(H) / hai(H)', 'L H / H L / H'],
+  ['मुझे बैठना है', 'mu(L) jhe(H) / baith(S) naa(H) / hai(H)', 'L H / H L / L'],
   ['नमस्ते', 'na(L) mas(H) te(H)', 'L H L'],
   ['धन्यवाद', 'dhan(H) ya(L) vaad(S)', 'L L H'],
   ['हाँ', 'haan(H)', 'H'],
   ['नहीं', 'na(L) heen(H)', 'L H'],
   ['कैसे हैं आप', 'kai(H) se(H) / hain(H) / aap(S)', 'H L / H / H'],
-  ['मैं ठीक हूँ', 'main(H) / theek(S) / hoon(H)', 'H / H / H'],
-  ['आज बारिश है', 'aaj(S) / baa(H) rish(H) / hai(H)', 'H / H L / H'],
+  ['मैं ठीक हूँ', 'main(H) / theek(S) / hoon(H)', 'H / H / L'],
+  ['आज बारिश है', 'aaj(S) / baa(H) rish(H) / hai(H)', 'H / H L / L'],
   ['घर चलो', 'ghar(H) / cha(L) lo(H)', 'H / L H'],
-  ['मुझे नींद आ रही है', 'mu(L) jhe(H) / neend(S) / aa(H) / ra(L) hee(H) / hai(H)', 'L H / H / H / L H / H'],
+  ['मुझे नींद आ रही है', 'mu(L) jhe(H) / neend(S) / aa(H) / ra(L) hee(H) / hai(H)', 'L H / H / H / L H / L'],
   ['मेरा बेटा आ गया', 'me(H) raa(H) / be(H) taa(H) / aa(H) / ga(L) yaa(H)', 'H L / H L / H / L H'],
 ];
 
@@ -43,6 +43,38 @@ const ms = (performance.now() - t0) / KEY.length;
 console.log(`\nSyllables and weights: ${sylOk}/20 (need 18)`);
 console.log(`High/low pattern:      ${melOk}/20 (need 18)`);
 console.log(`Average time per phrase: ${ms.toFixed(2)} ms`);
+
+// Cases added in v1.1: words with a fixed split, the other spelling of चाहिए, and है alone.
+const EXTRA = [
+  ['महानगर', 'ma(L) haa(H) na(L) gar(H)', 'L H L L'],
+  ['कमलनयन', 'ka(L) mal(H) na(L) yan(H)', 'L H L L'],
+  ['करवटें', 'kar(H) va(L) ten(H)', 'H L L'],
+  ['अनुकरण', 'a(L) nu(L) ka(L) ran(H)', 'L L L H'],
+  ['प्रगति', 'pra(L) ga(L) ti(L)', 'L H L'],
+  ['मुझे पानी चाहिये', 'mu(L) jhe(H) / paa(H) nee(H) / chaa(H) hi(L) e(H)', 'L H / H L / H L L'],
+  ['है', 'hai(H)', 'H'],
+];
+let extraOk = 0;
+for (const [hi, sylKey, melKey] of EXTRA) {
+  const x = phraseToMelody(hi), d = x.ok ? describe(x) : { syl: 'ERROR ' + x.error, mel: '' };
+  if (d.syl === sylKey && d.mel === melKey) extraOk++;
+  else console.log(`MISMATCH ${hi}\n  want: ${sylKey}  |  ${melKey}\n  got : ${d.syl}  |  ${d.mel}`);
+}
+console.log(`New v1.1 cases:        ${extraOk}/${EXTRA.length}`);
+
+// Splits: good ones are read, bad ones give a clear error, and the therapist's split wins.
+const badSplits = [
+  ['करवटें', 'करव-टें'],    // first piece has two syllables
+  ['करवटें', 'कर-व-टे'],    // does not join up to the word
+  ['करवटें', 'कर--व-टें'],  // empty piece
+  ['करवटें', 'कर-व-ट-ें'],  // a piece that is only a vowel sign
+  ['करवटें', 'hello'],
+];
+const splitsOk = [...EXCEPTIONS].every(([w, x]) => readSplit(w, x).ok)
+  && badSplits.every(([w, x]) => readSplit(w, x).error === 'split')
+  && phraseToMelody('करवटें', { splits: { 'करवटें': 'करव-टें' } }).error === 'split'
+  && describe(phraseToMelody('महानगर', { splits: { 'महानगर': 'म-हान-गर' } })).syl === 'ma(L) haan(S) gar(H)';
+console.log(`Splits read and checked: ${splitsOk ? 'yes' : 'NO'}`);
 
 // Edge cases: must return a clear error, never throw.
 let edgeOk = true;
