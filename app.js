@@ -1,6 +1,8 @@
 // The app: everything on screen and every sound. The Hindi rules are in engine.js, the menu
-// text is in strings.js, and the practice steps are in steps.json.
+// text is in strings.js, the practice steps are in steps.json, and the rules for moving through
+// them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
+import { firstPlace, score, choose, canGoBack, percent, sessionsInARow, readyToMoveUp } from './practice.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,7 +70,7 @@ function build(text, flips, fade, splits = {}) {
   const r = phraseToMelody(text, { ...settings(), splits });
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error][lang];
-    $('result').hidden = $('patientCard').hidden = true; current = null; return;
+    $('result').hidden = $('patientCard').hidden = true; current = null; renderSteps(); return;
   }
   $('msg').textContent = '';
   const all = r.words.flatMap((w) => w.syllables);
@@ -141,6 +143,7 @@ function render() {
   });
   $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text';
   $('result').hidden = $('patientCard').hidden = false;
+  keepPhrase(); renderSteps();
 }
 
 // ---- sound -----------------------------------------------------------------
@@ -325,68 +328,156 @@ $('restorePack').onclick = () => {
   const packs = changedPacks(); delete packs[id]; write(PACK_KEY, packs); renderSaved();
 };
 
-// ---- practice steps ------------------------------------------------------------
-// The steps live in steps.json, so the real ones can replace the placeholders without
-// touching this code. Give real steps new ids, so old progress is not carried over.
-// Progress on this device: { stepId, ticked: [text of each ticked criterion] }.
-const STEP_KEY = 'mitgen.step.v0';
+// ---- steps, scoring and sessions --------------------------------------------------
+// The steps live in steps.json and the rules in practice.js. The therapist decides whether each
+// try was correct. The app never listens to anyone.
+//
+// Where the therapist is up to, saved on this device after every tap:
+//   level      'I' to 'IV', or null until the therapist picks one
+//   place      the step inside that level (see practice.js)
+//   phrase     the phrase in progress, as { text, flips, fade, splits }, or null
+//   left       the phrase just finished or dropped, as { text, result }, or null
+//   session    the open session, as { date, level, tries, correct }, or null
+//   countFrom  how many sessions were saved when this level began; earlier ones do not count
+//   rule       the therapist's own { percent, sessionsInARow }, or null to use steps.json
+const PROGRESS_KEY = 'remi.progress.v1', SESSIONS_KEY = 'remi.sessions.v1';
 let stepFile = null;
-let progress = null;
+let progress = { level: null, place: null, phrase: null, left: null, session: null, countFrom: 0, rule: null, ...read(PROGRESS_KEY) };
 
-function saveProgress() {
-  try { localStorage.setItem(STEP_KEY, JSON.stringify(progress)); }
-  catch { $('msg').textContent = txt('save_failed'); }
+function savedSessions() { return read(SESSIONS_KEY) || []; }
+function saveProgress() { if (!write(PROGRESS_KEY, progress)) $('stepMsg').textContent = txt('save_failed'); }
+function levelNow() { return stepFile && stepFile.levels.find((l) => l.id === progress.level); }
+function levelAfter() { return stepFile.levels[stepFile.levels.indexOf(levelNow()) + 1]; } // undefined after the last
+function moveUpRule() { return progress.rule || stepFile.levelUp; }
+function countedSessions() { return savedSessions().slice(progress.countFrom); }
+
+// Is the phrase on screen the one in progress?
+function onPhrase() { return !!(current && progress.phrase && current.text.trim() === progress.phrase.text); }
+function phraseOnScreen() { return { text: current.text.trim(), flips: flippedNotes(), fade: current.fade, splits: current.splits }; }
+// Remember flipped notes, splits and the fade level of the phrase in progress.
+function keepPhrase() { if (onPhrase()) { progress.phrase = phraseOnScreen(); saveProgress(); } }
+
+function startLevel(id) {
+  const level = stepFile.levels.find((l) => l.id === id);
+  progress = { ...progress, level: id, place: level ? firstPlace(level) : null, phrase: null, left: null, countFrom: savedSessions().length };
 }
-function goToStep(id) { progress = { stepId: id, ticked: [] }; saveProgress(); renderSteps(); }
 
+// Do what a scored try or the therapist's choice led to, and say so.
+function follow({ result, place }) {
+  progress.place = place;
+  if (result === 'finished' || result === 'dropped') {
+    progress.left = { text: progress.phrase.text, result }; progress.phrase = null;
+  }
+  $('stepMsg').textContent = ['next', 'back', 'again'].includes(result) ? txt('did_' + result, { step: place.stepId }) : '';
+  saveProgress(); renderSteps();
+}
+function scoreTry(correct) {
+  if (!progress.session || !onPhrase() || progress.place.asking) return;
+  stop();
+  progress.session.tries++; if (correct) progress.session.correct++;
+  follow(score(levelNow(), progress.place, correct));
+}
+function answer(choice) { stop(); follow(choose(levelNow(), progress.place, choice)); }
+
+// Show the card. Nothing is changed here, so it is safe to call at any time.
 function renderSteps() {
   if (!stepFile) return;
-  const box = $('stepBody'); box.innerHTML = '';
-  if (stepFile.placeholder) box.append(make('p', txt('steps_warning'), 'warn'));
-  const steps = stepFile.steps;
-  const at = progress ? steps.findIndex((s) => s.id === progress.stepId) : -1;
+  const level = levelNow(), show = (id, yes) => { $(id).hidden = !yes; };
+  show('stepWarn', !stepFile.checkedByTherapist);
+  show('levelPick', !level); show('levelNow', level);
+  renderSessions();
+  if (!level) return;
 
-  // Nothing chosen yet: the therapist picks the starting step.
-  if (at < 0) {
-    const row = make('div', '', 'row'), pick = make('select'), start = make('button', txt('step_set'));
-    pick.setAttribute('aria-label', txt('step_start'));
-    steps.forEach((s) => { const o = make('option', s.name); o.value = s.id; pick.append(o); });
-    start.onclick = () => goToStep(pick.value);
-    row.append(pick, start); box.append(row); return;
-  }
+  const { session, place, phrase, left } = progress, rule = moveUpRule(), last = !levelAfter();
+  const parts = { n: sessionsInARow(countedSessions(), level.id, rule.percent), need: rule.sessionsInARow, percent: rule.percent };
+  $('levelName').textContent = level.name;
+  $('levelRun').textContent = txt('level_run', parts) + (last ? ' · ' + txt('level_last') : '');
+  show('moveUpBox', !session && !last && readyToMoveUp(countedSessions(), level.id, rule));
+  $('moveUpText').textContent = txt('move_up_text', parts);
 
-  const step = steps[at];
-  box.append(make('p', txt('step_of', { a: at + 1, b: steps.length }), 'small'), make('h3', step.name), make('p', step.description));
-  const up = make('button', at === steps.length - 1 ? txt('step_last') : txt('step_up'));
-  // Every criterion must be ticked. A step with no criteria stays locked.
-  const allTicked = () => step.criteria.length > 0 && step.criteria.every((c) => progress.ticked.includes(c));
-  const updateUp = () => { up.disabled = at === steps.length - 1 || !allTicked(); };
-  step.criteria.forEach((c) => {
-    const label = make('label', '', 'crit'), tick = make('input');
-    tick.type = 'checkbox'; tick.checked = progress.ticked.includes(c);
-    tick.onchange = () => {
-      progress.ticked = progress.ticked.filter((x) => x !== c);
-      if (tick.checked) progress.ticked.push(c);
-      saveProgress(); updateUp();
-    };
-    label.append(tick, make('span', c)); box.append(label);
-  });
-  up.onclick = () => { if (allTicked() && steps[at + 1]) goToStep(steps[at + 1].id); };
-  const again = make('button', txt('step_again'), 'secondary');
-  again.onclick = () => {
-    if (!confirm(txt('step_again_ask'))) return;
-    progress = null; saveProgress(); renderSteps();
-  };
-  const row = make('div', '', 'row'); row.append(up, again); box.append(row); updateUp();
+  show('sessionStart', !session); show('sessionEnd', session); show('sessionScore', session);
+  if (session) $('sessionScore').textContent = session.tries ? txt('session_score', { ...session, percent: percent(session) }) : txt('session_none');
+  $('levelChange').disabled = !!session; // a session belongs to one level
+
+  // Which phrase? After one is finished or dropped, a different one must be chosen.
+  const same = current && left && left.text === current.text.trim();
+  show('phraseBox', !onPhrase()); show('phraseBack', phrase); show('phraseUse', current && !same);
+  $('phraseUse').textContent = txt(phrase ? 'phrase_instead' : 'phrase_use');
+  $('phraseText').textContent = phrase ? txt('phrase_other', { phrase: phrase.text })
+    : left && (same || !current) ? txt('phrase_' + left.result, { phrase: left.text })
+    : current ? txt('phrase_ready', { phrase: current.text.trim() }) : txt('phrase_none');
+
+  show('stepNow', onPhrase());
+  const at = level.steps.findIndex((s) => s.id === place.stepId), step = level.steps[at];
+  $('stepOf').textContent = txt('step_of', { a: at + 1, b: level.steps.length });
+  $('stepName').textContent = step.id + ' ' + step.name; $('stepWhat').textContent = step.what;
+  show('stepReturned', place.returned);
+  show('scoreHint', !session && !place.asking); show('scoreBox', session && !place.asking);
+  show('askBox', place.asking); show('askBack', canGoBack(level, place));
 }
 
+// The Progress section: the latest sessions, newest first, and the numbers for moving up.
+function renderSessions() {
+  const level = levelNow(), rule = moveUpRule(), all = savedSessions();
+  $('sessionRun').textContent = level
+    ? `${txt('session_level', { level: level.id })}. ${txt('level_run', { n: sessionsInARow(countedSessions(), level.id, rule.percent), need: rule.sessionsInARow, percent: rule.percent })}` : '';
+  $('rulePercent').value = rule.percent; $('ruleSessions').value = rule.sessionsInARow;
+  $('sessionList').replaceChildren(...all.slice(-10).reverse().map((s) => {
+    const li = make('li');
+    li.append(make('span', s.date), make('span', txt('session_level', s)), make('span', txt('session_row', s)), make('span', percent(s) + '%'));
+    return li;
+  }));
+  if (!all.length) $('sessionList').append(make('li', txt('sessions_none'), 'small'));
+}
+
+$('levelSet').onclick = () => { startLevel($('level').value); $('stepMsg').textContent = ''; saveProgress(); renderSteps(); };
+$('levelChange').onclick = () => {
+  if (progress.session || !confirm(txt('level_change_ask'))) return;
+  startLevel(null); $('stepMsg').textContent = ''; saveProgress(); renderSteps();
+};
+// Only this button moves a patient up. It never happens by itself.
+$('moveUp').onclick = () => {
+  startLevel(levelAfter().id); $('stepMsg').textContent = txt('moved_up'); saveProgress(); renderSteps();
+};
+$('sessionStart').onclick = () => {
+  progress.session = { date: dayKey(new Date()), level: progress.level, tries: 0, correct: 0 };
+  progress.left = null; // a new session may use any phrase again
+  $('stepMsg').textContent = ''; saveProgress(); renderSteps();
+};
+$('sessionEnd').onclick = () => {
+  const s = progress.session;
+  // If saving fails, keep the session open so its tries are not lost.
+  if (s.tries && !write(SESSIONS_KEY, [...savedSessions(), s])) { $('stepMsg').textContent = txt('save_failed'); return; }
+  $('stepMsg').textContent = s.tries ? txt('session_saved', { ...s, percent: percent(s) }) : txt('session_empty');
+  progress.session = null; saveProgress(); renderSteps();
+};
+$('phraseUse').onclick = () => {
+  progress.phrase = phraseOnScreen(); progress.place = firstPlace(levelNow()); progress.left = null;
+  $('stepMsg').textContent = ''; saveProgress(); renderSteps();
+};
+$('phraseBack').onclick = () => { editing = null; openPhrase(progress.phrase); showResult(); };
+$('correct').onclick = () => scoreTry(true);
+$('notCorrect').onclick = () => scoreTry(false);
+$('askAgain').onclick = () => answer('again');
+$('askBack').onclick = () => answer('back');
+$('askLeave').onclick = () => answer('leave');
+$('rulePercent').onchange = $('ruleSessions').onchange = () => {
+  // Keep to whole numbers inside the limits. An empty box goes back to the number in steps.json.
+  const number = (id, max, usual) => Math.min(max, Math.max(1, Math.round(+$(id).value) || usual));
+  progress.rule = {
+    percent: number('rulePercent', 100, stepFile.levelUp.percent),
+    sessionsInARow: number('ruleSessions', 50, stepFile.levelUp.sessionsInARow),
+  };
+  saveProgress(); renderSteps();
+};
+
 async function loadSteps() {
-  try {
-    stepFile = await (await fetch('steps.json')).json();
-    try { progress = JSON.parse(localStorage.getItem(STEP_KEY)); } catch { progress = null; }
-    if (!progress || !Array.isArray(progress.ticked)) progress = null;
-    renderSteps();
-  } catch { $('stepBody').textContent = txt('steps_failed'); }
+  try { stepFile = await (await fetch('steps.json')).json(); } catch { $('stepFail').hidden = false; return; }
+  $('level').replaceChildren(...stepFile.levels.map((l) => { const o = make('option', l.name); o.value = l.id; return o; }));
+  // If the saved step is no longer in steps.json, begin that level again.
+  const level = levelNow();
+  if (level && !level.steps.some((x) => x.id === progress.place.stepId)) progress.place = firstPlace(level);
+  renderSteps();
 }
 loadSteps();
 
@@ -446,7 +537,10 @@ $('toTherapist').onclick = () => askPin(txt('pin_title'), (typed) => {
 // After a reload, go back to the patient view if that is where we were.
 function restoreView() {
   const v = read(VIEW_KEY);
-  if (!v || !pin) return;
+  if (!v || !pin) {
+    if (progress.phrase) openPhrase(progress.phrase); // carry on with the phrase in progress
+    return;
+  }
   $('speed').value = v.settings.syllablesPerSecond; $('low').value = v.settings.lowHz;
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
@@ -498,27 +592,40 @@ function drawLog(log) {
   plot.setAttribute('aria-label', txt('log_week') + ' ' + days.map(({ d, n }) => `${dayKey(d)}: ${n}`).join(', '));
 }
 
-// One row per day and step. Opens in Excel or Google Sheets.
-$('csv').onclick = () => {
-  const log = read(LOG_KEY) || {}, rows = [];
-  const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
-  Object.keys(log).sort().forEach((date) => Object.entries(log[date]).forEach(([id, n]) => {
-    const step = stepFile && stepFile.steps.find((x) => x.id === id);
-    rows.push([date, n, cell(id === 'none' ? 'No step set' : step ? step.name : id)].join(','));
-  }));
-  $('logMsg').textContent = rows.length ? '' : txt('csv_empty');
-  if (!rows.length) return;
+// Download rows as a CSV file, which opens in Excel or Google Sheets.
+function download(name, header, rows) {
   // The first character tells Excel that the file is UTF-8, so Hindi shows correctly.
-  const url = URL.createObjectURL(new Blob(['\uFEFFdate,attempts,step\r\n' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
-  const a = make('a'); a.href = url; a.download = `practice-log-${dayKey(new Date())}.csv`;
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + [header, ...rows].join('\r\n') + '\r\n'], { type: 'text/csv' }));
+  const a = make('a'); a.href = url; a.download = `${name}-${dayKey(new Date())}.csv`;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+// The name of a step in the practice log. Rows from before v1.1 used placeholder steps.
+function stepLabel(id) {
+  if (id === 'none') return 'No step set';
+  if (id.startsWith('placeholder-')) return 'Old placeholder step';
+  const step = stepFile && stepFile.levels.flatMap((l) => l.steps).find((s) => s.id === id);
+  return step ? step.id + ' ' + step.name : id;
+}
+// Home practice: one row per day and step.
+$('csv').onclick = () => {
+  const log = read(LOG_KEY) || {}, cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+  const rows = Object.keys(log).sort().flatMap((date) =>
+    Object.entries(log[date]).map(([id, n]) => [date, n, cell(stepLabel(id))].join(',')));
+  $('logMsg').textContent = rows.length ? '' : txt('csv_empty');
+  if (rows.length) download('practice-log', 'date,attempts,step', rows);
+};
+// Therapist sessions: one row each. No names.
+$('sessionCsv').onclick = () => {
+  const rows = savedSessions().map((s) => [s.date, s.level, s.tries, s.correct, percent(s)].join(','));
+  $('sessionMsg').textContent = rows.length ? '' : txt('csv_empty');
+  if (rows.length) download('sessions', 'date,level,tries,correct,percent', rows);
 };
 // The page may stay open past midnight, so refresh the count when someone comes back to it.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) showToday(); });
 
 $('practised').onclick = () => {
   const log = read(LOG_KEY) || {}, key = dayKey(new Date()), day = log[key] || (log[key] = {});
-  const step = progress ? progress.stepId : 'none';
+  const step = progress.place ? progress.place.stepId : 'none'; // home practice never counts towards a session
   day[step] = (day[step] || 0) + 1;
   if (write(LOG_KEY, log)) showToday(); else $('today').textContent = txt('save_failed');
 };
@@ -568,7 +675,7 @@ function showLanguage() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = txt(el.dataset.t); });
   $('lang').textContent = lang === 'hi' ? 'English' : 'हिन्दी'; // the button names the other language
-  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('splitMsg').textContent = '';
+  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('sessionMsg').textContent = $('stepMsg').textContent = $('splitMsg').textContent = '';
   pickVoice(); renderSaved(); renderSteps(); showToday();
 }
 $('lang').onclick = () => { lang = lang === 'hi' ? 'en' : 'hi'; write(LANG_KEY, lang); showLanguage(); };

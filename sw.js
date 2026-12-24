@@ -1,8 +1,8 @@
 // Keeps a copy of the app on the device so it opens offline.
 // Change the number in CACHE with every release, or phones will keep the old version.
-const CACHE = 'remi-v0.10';
+const CACHE = 'remi-v0.11';
 const FILES = [
-  './', './index.html', './style.css', './app.js', './strings.js', './engine.js', './steps.json', './manifest.json',
+  './', './index.html', './style.css', './app.js', './strings.js', './engine.js', './practice.js', './steps.json', './manifest.json',
   './fonts/NotoSansDevanagari.woff2', './icons/icon-192.png', './icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {

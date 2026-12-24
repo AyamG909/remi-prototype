@@ -3,5 +3,5 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "scripts": { "test": "node test.mjs" }
+  "scripts": { "test": "node test.mjs && node test-steps.mjs" }
 }

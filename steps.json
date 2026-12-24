@@ -1,76 +1,140 @@
 {
-  "placeholder": true,
-  "steps": [
+  "version": 2,
+  "checkedByTherapist": false,
+  "source": "Summarised from Aphasia and Other Acquired Neurogenic Language Disorders, pp. 523-526",
+  "levelUp": { "percent": 90, "sessionsInARow": 10 },
+  "pauseSeconds": 6,
+  "levels": [
     {
-      "id": "placeholder-1",
-      "name": "PLACEHOLDER step 1",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 1",
-        "PLACEHOLDER criterion B for step 1"
+      "id": "I", "name": "Level I: humming",
+      "steps": [
+        {
+          "id": "I.1", "name": "Hum the tune",
+          "what": "Hum the tune twice with hand tapping. The patient joins in, then hums on as the model fades.",
+          "play": [
+            { "do": "hum", "who": "app", "times": 2, "tap": true },
+            { "do": "hum", "who": "together", "times": 1, "tap": true },
+            { "do": "hum", "who": "fade", "times": 1, "tap": true }
+          ],
+          "help": [], "onFail": { "do": "again" }
+        }
       ]
     },
     {
-      "id": "placeholder-2",
-      "name": "PLACEHOLDER step 2",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 2",
-        "PLACEHOLDER criterion B for step 2"
+      "id": "II", "name": "Level II: singing the phrase",
+      "steps": [
+        {
+          "id": "II.1", "name": "Hum, then sing together",
+          "what": "Hum the phrase, sing it with words, then sing it together. Tap throughout.",
+          "play": [
+            { "do": "hum", "who": "app", "times": 1, "tap": true },
+            { "do": "sing", "who": "app", "times": 1, "tap": true },
+            { "do": "sing", "who": "together", "times": 1, "tap": true }
+          ],
+          "help": [], "onFail": { "do": "drop" }
+        },
+        {
+          "id": "II.2", "name": "Sing together, then fade",
+          "what": "Sing together. The model fades while tapping goes on and the patient finishes.",
+          "play": [ { "do": "sing", "who": "fade", "times": 1, "tap": true } ],
+          "help": [], "onFail": { "do": "drop" }
+        },
+        {
+          "id": "II.3", "name": "Listen, then repeat",
+          "what": "The patient listens, then sings the phrase alone while tapping goes on.",
+          "play": [
+            { "do": "sing", "who": "app", "times": 1, "tap": true },
+            { "do": "wait", "seconds": "pause" },
+            { "do": "turn", "tap": true }
+          ],
+          "help": ["firstSound"], "onFail": { "do": "drop" }
+        },
+        {
+          "id": "II.4", "name": "What did you say?",
+          "what": "Sing the question without tapping. The patient sings the phrase as the answer.",
+          "play": [
+            { "do": "ask", "text": "आपने क्या कहा?", "sung": true, "tap": false },
+            { "do": "wait", "seconds": "pause" },
+            { "do": "turn", "tap": false }
+          ],
+          "help": ["firstSound", "tap"], "onFail": { "do": "therapist" }
+        }
       ]
     },
     {
-      "id": "placeholder-3",
-      "name": "PLACEHOLDER step 3",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 3",
-        "PLACEHOLDER criterion B for step 3"
+      "id": "III", "name": "Level III: singing with less help",
+      "steps": [
+        {
+          "id": "III.1", "name": "Sing together, then fade",
+          "what": "Start together with tapping, then fade. Join in again only if needed.",
+          "play": [ { "do": "sing", "who": "fade", "times": 1, "tap": true } ],
+          "help": ["rejoin"], "onFail": { "do": "therapist" }
+        },
+        {
+          "id": "III.2", "name": "Wait, then sing alone",
+          "what": "The patient listens, waits a second or two, then sings the phrase alone.",
+          "play": [
+            { "do": "sing", "who": "app", "times": 1, "tap": true },
+            { "do": "wait", "seconds": 2 },
+            { "do": "turn", "tap": true }
+          ],
+          "help": [], "onFail": { "do": "therapist" }
+        },
+        {
+          "id": "III.3", "name": "Answer a sung question",
+          "what": "Sing a question about the phrase. The patient gives a fitting answer.",
+          "play": [
+            { "do": "ask", "text": "fromPhrase", "sung": true, "tap": false },
+            { "do": "wait", "seconds": "pause" },
+            { "do": "turn", "tap": false }
+          ],
+          "help": [], "onFail": { "do": "back", "to": "III.2" }
+        }
       ]
     },
     {
-      "id": "placeholder-4",
-      "name": "PLACEHOLDER step 4",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 4",
-        "PLACEHOLDER criterion B for step 4"
-      ]
-    },
-    {
-      "id": "placeholder-5",
-      "name": "PLACEHOLDER step 5",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 5",
-        "PLACEHOLDER criterion B for step 5"
-      ]
-    },
-    {
-      "id": "placeholder-6",
-      "name": "PLACEHOLDER step 6",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 6",
-        "PLACEHOLDER criterion B for step 6"
-      ]
-    },
-    {
-      "id": "placeholder-7",
-      "name": "PLACEHOLDER step 7",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 7",
-        "PLACEHOLDER criterion B for step 7"
-      ]
-    },
-    {
-      "id": "placeholder-8",
-      "name": "PLACEHOLDER step 8",
-      "description": "PLACEHOLDER description. The real text must come from the doctors or the standard MIT manual.",
-      "criteria": [
-        "PLACEHOLDER criterion A for step 8",
-        "PLACEHOLDER criterion B for step 8"
+      "id": "IV", "name": "Level IV: from speech-song to speech",
+      "steps": [
+        {
+          "id": "IV.1", "name": "Speech-song together",
+          "what": "Sing the phrase, say it twice in speech-song with tapping, then do speech-song together.",
+          "play": [
+            { "do": "sing", "who": "app", "times": 1, "tap": false },
+            { "do": "speechsong", "who": "app", "times": 2, "tap": true },
+            { "do": "speechsong", "who": "together", "times": 1, "tap": true }
+          ],
+          "help": [], "onFail": { "do": "again" }
+        },
+        {
+          "id": "IV.2", "name": "Wait, then speech-song alone",
+          "what": "The patient listens, waits 2 to 3 seconds, then repeats in speech-song with tapping.",
+          "play": [
+            { "do": "speechsong", "who": "app", "times": 1, "tap": true },
+            { "do": "wait", "seconds": 3 },
+            { "do": "turn", "tap": true }
+          ],
+          "help": [], "onFail": { "do": "back", "to": "IV.1" }
+        },
+        {
+          "id": "IV.3", "name": "Normal speech",
+          "what": "Say the phrase normally without tapping. The patient repeats it in normal speech.",
+          "play": [
+            { "do": "speak", "who": "app", "times": 1, "tap": false },
+            { "do": "wait", "seconds": "pause" },
+            { "do": "turn", "tap": false }
+          ],
+          "help": [], "onFail": { "do": "therapist" }
+        },
+        {
+          "id": "IV.4", "name": "Answer spoken questions",
+          "what": "Ask ordinary questions about the phrase. The patient answers in normal speech.",
+          "play": [
+            { "do": "ask", "text": "fromPhrase", "sung": false, "tap": false },
+            { "do": "wait", "seconds": "pause" },
+            { "do": "turn", "tap": false }
+          ],
+          "help": [], "onFail": { "do": "therapist" }
+        }
       ]
     }
   ]

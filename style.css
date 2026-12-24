@@ -40,6 +40,8 @@ select { font:inherit; color:inherit; background:#fff; padding:8px 10px; min-hei
 .ctl output { font-weight:700; } .ctl input { grid-column:1 / -1; width:100%; height:32px; accent-color:var(--low); }
 summary { font-weight:700; font-size:1.1rem; cursor:pointer; min-height:32px; }
 .crit { display:flex; gap:10px; align-items:center; min-height:48px; } .crit input { width:24px; height:24px; flex:none; accent-color:var(--low); }
+h3 { font-size:1.05rem; margin:14px 0 4px; }
+input[type=number] { font:inherit; color:inherit; width:90px; min-height:44px; padding:6px 10px; border:1px solid var(--line); border-radius:10px; }
 .warn { color:#9a3412; font-weight:700; }
 
 /* Header and section buttons: along the bottom on a phone, under the header on a wide screen */
@@ -84,6 +86,13 @@ ul { list-style:none; padding:0; margin:8px 0; }
 #saved li span { font-size:1.3rem; } #saved .acts { display:flex; gap:6px; margin-left:auto; }
 #saved li button { min-height:44px; padding:6px 12px; font-size:.95rem; }
 #how ol { padding-left:1.4em; margin:8px 0 14px; } #how li { margin:8px 0; } #how li::marker { font-weight:700; color:var(--high); }
+
+/* Steps and sessions. Correct and Not correct look the same, so neither is the easier tap. */
+button.score { min-height:64px; font-size:1.15rem; font-weight:700; }
+#phraseBox, #stepNow, #moveUpBox { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
+#levelChange { margin-top:18px; }
+#sessionList li { display:flex; flex-wrap:wrap; gap:4px 14px; padding:8px 0; border-bottom:1px solid var(--line); }
+#sessionList li span:last-child { margin-left:auto; font-weight:700; }
 
 /* Practice log: one bar per day, with the daily target shaded behind */
 #logPlot { position:relative; height:160px; display:flex; border-bottom:1px solid var(--muted); margin-top:10px; }

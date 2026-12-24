@@ -89,6 +89,52 @@
       </div>
     </div>
 
+    <div class="card therapistOnly" id="steps">
+      <h2 data-t="steps_title"></h2>
+      <p class="warn" id="stepWarn" data-t="steps_warning" hidden></p>
+      <p id="stepFail" data-t="steps_failed" hidden></p>
+      <div id="levelPick" hidden>
+        <div class="field"><label for="level" data-t="level_pick"></label> <select id="level" lang="en"></select></div>
+        <button id="levelSet" data-t="level_set"></button>
+      </div>
+      <div id="levelNow" hidden>
+        <p><b id="levelName" lang="en"></b></p>
+        <p class="small" id="levelRun"></p>
+        <div id="moveUpBox" hidden>
+          <p id="moveUpText"></p>
+          <button id="moveUp" data-t="move_up"></button>
+        </div>
+        <p id="sessionScore" hidden></p>
+        <button id="sessionStart" data-t="session_start"></button>
+        <button id="sessionEnd" class="secondary" data-t="session_end"></button>
+        <div id="phraseBox" hidden>
+          <p id="phraseText"></p>
+          <div class="row"><button id="phraseBack" class="secondary" data-t="phrase_back"></button><button id="phraseUse"></button></div>
+        </div>
+        <div id="stepNow" hidden>
+          <p class="small" id="stepOf"></p>
+          <h3 id="stepName" lang="en"></h3>
+          <p id="stepWhat" lang="en"></p>
+          <p class="small" id="stepReturned" data-t="step_returned" hidden></p>
+          <p class="small" id="scoreHint" data-t="score_hint" hidden></p>
+          <div class="row pair" id="scoreBox" hidden>
+            <button id="correct" class="secondary score" data-t="correct"></button>
+            <button id="notCorrect" class="secondary score" data-t="not_correct"></button>
+          </div>
+          <div id="askBox" hidden>
+            <p data-t="ask_text"></p>
+            <div class="row">
+              <button id="askAgain" class="secondary" data-t="ask_again"></button>
+              <button id="askBack" class="secondary" data-t="ask_back"></button>
+              <button id="askLeave" class="secondary" data-t="ask_leave"></button>
+            </div>
+          </div>
+        </div>
+        <button id="levelChange" class="secondary" data-t="level_change"></button>
+      </div>
+      <div class="msg good" id="stepMsg" role="status"></div>
+    </div>
+
     <details class="card therapistOnly">
       <summary data-t="sound_title"></summary>
       <div class="ctl"><label for="speed" data-t="speed"></label><output id="speedV"></output>
@@ -134,9 +180,16 @@
       <button id="csv" class="secondary" data-t="csv"></button>
       <div class="msg" id="logMsg" role="status"></div>
     </div>
-    <div class="card" id="steps">
-      <h2 data-t="steps_title"></h2>
-      <div id="stepBody"></div>
+    <div class="card" id="sessions">
+      <h2 data-t="sessions_title"></h2>
+      <p id="sessionRun"></p>
+      <ul id="sessionList"></ul>
+      <button id="sessionCsv" class="secondary" data-t="session_csv"></button>
+      <div class="msg" id="sessionMsg" role="status"></div>
+      <h3 data-t="rule_title"></h3>
+      <div class="field"><label for="rulePercent" data-t="rule_percent"></label> <input type="number" id="rulePercent" min="1" max="100" step="1" inputmode="numeric"></div>
+      <div class="field"><label for="ruleSessions" data-t="rule_sessions"></label> <input type="number" id="ruleSessions" min="1" max="50" step="1" inputmode="numeric"></div>
+      <p class="small" data-t="rule_hint"></p>
     </div>
   </section>
 
