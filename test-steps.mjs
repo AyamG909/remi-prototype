@@ -1,6 +1,6 @@
 // Tests for the step, points and session rules. Run with: node test-steps.mjs
 import { readFileSync } from 'node:fs';
-import { firstTry, firstPlace, stepAt, score, tryAgain, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
+import { firstTry, firstPlace, stepAt, score, tryAgain, isUnfinished, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
 
 const file = JSON.parse(readFileSync(new URL('./steps.json', import.meta.url)));
 const level = (id) => file.levels.find((l) => l.id === id);
@@ -39,13 +39,32 @@ for (const l of file.levels.filter((x) => x.scored)) l.steps.forEach((s, i) => {
 // What Play runs in the backup state
 const backupOf = (l, id) => playList(level(l), { stepId: id, state: 'backup', points: 0 });
 const play = (l, id) => stepAt(level(l), { stepId: id }).play;
-check('backup for III.2 is III.1', backupOf('III', 'III.2'), play('III', 'III.1'));
-check('backup for III.3 is III.2', backupOf('III', 'III.3'), play('III', 'III.2'));
+check('backup for III.2 is one sing run that fades, no solo first', backupOf('III', 'III.2'), [{ do: 'sing', who: 'fade', times: 1, tap: true }]);
+check('backup for III.3 is all of III.2', backupOf('III', 'III.3'), play('III', 'III.2'));
 check('backup for IV.1 is its own', backupOf('IV', 'IV.1'), stepAt(level('IV'), { stepId: 'IV.1' }).backupPlay);
-check('backup for IV.2 is the end of IV.1, then fading', backupOf('IV', 'IV.2').map((p) => [p.do, p.who, p.times]), [['speechsong', 'together', 1], ['speechsong', 'fade', 1]]);
-check('backup for IV.3 is IV.2', backupOf('IV', 'IV.3'), play('IV', 'IV.2'));
-check('backup for IV.4 is IV.3', backupOf('IV', 'IV.4'), play('IV', 'IV.3'));
+check('backup for IV.2 is one speechsong run that fades', backupOf('IV', 'IV.2'), [{ do: 'speechsong', who: 'fade', times: 1, tap: true }]);
+check('backup for IV.3 is all of IV.2', backupOf('IV', 'IV.3'), play('IV', 'IV.2'));
+check('backup for IV.4 is all of IV.3', backupOf('IV', 'IV.4'), play('IV', 'IV.3'));
 check('the retry plays the step itself', playList(level('III'), { stepId: 'III.3', state: 'retry', points: 0 }), play('III', 'III.3'));
+
+// Ending a session in the middle of a step: that step gives no points and adds nothing to the total.
+function endAfter(id, answers) { // 't' means the backup was played and the step is tried again
+  const l = level(id); let place = firstPlace(l), points = 0, possible = 0;
+  for (const a of answers) {
+    if (a === 't') { place = tryAgain(place); continue; }
+    const r = score(l, place, a); place = r.place; points += r.points; possible += r.possible;
+  }
+  return { points, possible, unfinished: isUnfinished(place), nextSession: firstTry(place.stepId) };
+}
+const ended = (points, possible, unfinished, stepId) => ({ points, possible, unfinished, nextSession: { stepId, state: 'first', points: 0 } });
+check('end during a backup', endAfter('III', ['yes', 'no']), ended(1, 1, true, 'III.2'));
+check('end during a retry', endAfter('III', ['yes', 'no', 't']), ended(1, 1, true, 'III.2'));
+check('end during the wider question', endAfter('IV', ['yes', 'yes', 'yes', 'yes']), ended(6, 6, true, 'IV.4'));
+check('end between steps: nothing is lost', endAfter('III', ['yes', 'yes']), ended(3, 3, false, 'III.3'));
+
+// IV.4 failed on the retry: 0 of 3, the phrase is left and the wider question is not asked.
+check('IV.4 failed on the retry', score(level('IV'), tryAgain({ stepId: 'IV.4', state: 'backup', points: 0 }), 'no'),
+  { result: 'dropped', place: { stepId: 'IV.1', state: 'first', points: 0 }, points: 0, possible: 3 });
 
 // The chapter's two worked examples. Each number is the points for one step. They are turned
 // into the therapist's answers and played through the rules.

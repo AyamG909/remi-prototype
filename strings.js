@@ -93,6 +93,7 @@ export const TEXT = {
   session_score: ['This session: {points} of {possible} points ({percent}%)', 'इस सत्र में: {possible} में से {points} अंक ({percent}%)'],
   session_none: ['Session started. No points yet.', 'सत्र शुरू हुआ। अभी कोई अंक नहीं।'],
   session_saved: ['Session saved: {points} of {possible} points ({percent}%).', 'सत्र सहेजा गया: {possible} में से {points} अंक ({percent}%)।'],
+  session_unfinished_ask: ['This step is not finished and will not be counted. End anyway?', 'यह चरण पूरा नहीं हुआ है और गिना नहीं जाएगा। फिर भी सत्र समाप्त करें?'],
   session_empty: ['No step was finished, so this session was not saved.', 'कोई चरण पूरा नहीं हुआ, इसलिए यह सत्र सहेजा नहीं गया।'],
   phrase_none: ['Convert or open a phrase to practise.', 'अभ्यास के लिए कोई वाक्य बदलें या खोलें।'],
   phrase_ready: ['Phrase on screen: {phrase}', 'सामने का वाक्य: {phrase}'],

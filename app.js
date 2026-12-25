@@ -2,7 +2,7 @@
 // text is in strings.js, the practice steps are in steps.json, and the rules for moving through
 // them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
-import { firstTry, firstPlace, stepAt, score, tryAgain, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
+import { firstTry, firstPlace, stepAt, score, tryAgain, isUnfinished, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -623,6 +623,7 @@ $('sessionStart').onclick = () => {
 };
 $('sessionEnd').onclick = () => {
   const s = progress.session;
+  if (isUnfinished(progress.place) && !confirm(txt('session_unfinished_ask'))) return;
   // If saving fails, keep the session open so its points are not lost.
   if (s.possible && !write(SESSIONS_KEY, [...savedSessions(), s])) { $('stepMsg').textContent = txt('save_failed'); return; }
   $('stepMsg').textContent = s.possible ? txt('session_saved', { ...s, percent: percent(s) }) : txt('session_empty');

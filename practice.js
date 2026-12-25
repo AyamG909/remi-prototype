@@ -51,17 +51,19 @@ export function score(level, place, answer) {
 // After the backup has been played: the second and last try.
 export function tryAgain(place) { return { ...place, state: 'retry' }; }
 
+// Has this step been tried but not finished? If the session ends now, the step is not counted,
+// and the next session begins it again with firstTry.
+export function isUnfinished(place) { return place.state !== 'first'; }
+
 // What Play should run now: the step itself, or its backup.
 export function playList(level, place) {
   const step = stepAt(level, place);
   if (place.state !== 'backup') return step.play;
   if (step.backupPlay) return step.backupPlay; // IV.1 has its own
   const easier = level.steps.find((s) => s.id === step.backup);
-  // IV.1 as the backup for IV.2: only its last part, speech-song together, and then fading.
-  if (easier.backupPlay) {
-    const last = easier.play[easier.play.length - 1];
-    return [last, { ...last, who: 'fade' }];
-  }
+  // A "together" step (III.1 or IV.1) used as a backup is one single run: start together, then fade.
+  const last = easier.play[easier.play.length - 1];
+  if (last.who === 'together' || last.who === 'fade') return [{ ...last, who: 'fade', times: 1 }];
   return easier.play;
 }
 
