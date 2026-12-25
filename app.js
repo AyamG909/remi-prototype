@@ -2,7 +2,7 @@
 // text is in strings.js, the practice steps are in steps.json, and the rules for moving through
 // them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
-import { firstPlace, score, choose, canGoBack, percent, sessionsInARow, readyToMoveUp } from './practice.js';
+import { firstTry, firstPlace, stepAt, score, tryAgain, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -327,7 +327,7 @@ const SPEECH_SONG_SEMITONES = 1;
 const GAP = 600; // a short breath between two parts (ms)
 let questionTurn = 0; // goes through the therapist's questions one by one
 
-function pauseSeconds() { return progress.pause || (stepFile ? stepFile.pauseSeconds : 6); }
+function pauseSeconds() { return progress.pause || (stepFile ? stepFile.pauseBetweenPhrases : 6); }
 function hasVoice() { return !!hindiVoice; }
 
 // Play one part of a step, then call done.
@@ -370,9 +370,9 @@ function playPart(part, done) {
   playBeats({ line, tap, volume, ...(part.do === 'hum' ? { voice: false, tones: true } : singSound()) }, done);
 }
 
-function playStep(step) {
+function playStep() {
   startSound();
-  const parts = step.play.flatMap((p) => Array(p.times || 1).fill(p));
+  const parts = playList(levelNow(), progress.place).flatMap((p) => Array(p.times || 1).fill(p));
   const next = (i) => {
     if (i === parts.length) { if (parts[i - 1].do === 'turn') finish(); else stop(); return; }
     // No extra gap before a wait or the patient's turn, so waits last as long as they say.
@@ -394,7 +394,7 @@ function playFirstSound() {
 function play() {
   if (!current) return;
   const step = stepNow();
-  if (step) playStep(step); else playTune();
+  if (step) playStep(); else playTune();
 }
 
 // ---- saved phrases and packs ---------------------------------------------------
@@ -477,20 +477,27 @@ $('restorePack').onclick = () => {
 
 // ---- steps, scoring and sessions --------------------------------------------------
 // The steps live in steps.json and the rules in practice.js. The therapist decides whether each
-// try was correct. The app never listens to anyone.
+// try was correct, and the points follow from that. The app never listens to anyone.
 //
 // Where the therapist is up to, saved on this device after every tap:
 //   level      'I' to 'IV', or null until the therapist picks one
 //   place      the step inside that level (see practice.js)
 //   phrase     the phrase in progress, as { text, flips, fade, splits, questions, melody }, or null
-//   left       the phrase just finished or dropped, as { text, result }, or null
-//   session    the open session, as { date, level, tries, correct }, or null
+//   left       the phrase just done or left, as { text, result }, or null
+//   session    the open session, as { date, level, points, possible, phrases }, or null
 //   countFrom  how many sessions were saved when this level began; earlier ones do not count
 //   rule       the therapist's own { percent, sessionsInARow }, or null to use steps.json
 //   pause      the therapist's own pause in seconds, or null to use steps.json
-const PROGRESS_KEY = 'remi.progress.v1', SESSIONS_KEY = 'remi.sessions.v1';
+const PROGRESS_KEY = 'remi.progress.v2', SESSIONS_KEY = 'remi.sessions.v2';
 let stepFile = null;
-let progress = { level: null, place: null, phrase: null, left: null, session: null, countFrom: 0, rule: null, pause: null, ...read(PROGRESS_KEY) };
+let progress = { level: null, place: null, phrase: null, left: null, session: null, countFrom: 0, rule: null, pause: null, ...(read(PROGRESS_KEY) || fromV1()) };
+
+// v1.1 scored tries as right or wrong, so its sessions are left alone and never counted here.
+// Only the level, the phrase and the therapist's numbers carry over.
+function fromV1() {
+  const { level, phrase, rule, pause } = read('remi.progress.v1') || {};
+  return { level, phrase, rule, pause };
+}
 
 function savedSessions() { return read(SESSIONS_KEY) || []; }
 function saveProgress() { if (!write(PROGRESS_KEY, progress)) $('stepMsg').textContent = txt('save_failed'); }
@@ -504,7 +511,7 @@ function onPhrase() { return !!(current && progress.phrase && current.text.trim(
 // The step to play, or null if the phrase on screen is not in progress.
 function stepNow() {
   const level = onPhrase() && levelNow();
-  return level ? level.steps.find((s) => s.id === progress.place.stepId) : null;
+  return level ? stepAt(level, progress.place) : null;
 }
 // Remember flipped notes, splits, questions and the fade level of the phrase in progress.
 function keepPhrase() { if (onPhrase()) { progress.phrase = phraseOnScreen(); saveProgress(); } }
@@ -514,22 +521,22 @@ function startLevel(id) {
   progress = { ...progress, level: id, place: level ? firstPlace(level) : null, phrase: null, left: null, countFrom: savedSessions().length };
 }
 
-// Do what a scored try or the therapist's choice led to, and say so.
-function follow({ result, place }) {
+// The phrase in progress is done or left: another one must be chosen.
+function leavePhrase(result) { progress.left = { text: progress.phrase.text, result }; progress.phrase = null; }
+
+// The therapist tapped a result: 'yes', 'cue' or 'no'. The rules in practice.js give the points.
+function scoreTry(answer) {
+  const session = progress.session;
+  if (!session || !onPhrase() || progress.place.state === 'backup') return;
+  stop();
+  const { result, place, points, possible } = score(levelNow(), progress.place, answer);
+  session.points += points; session.possible += possible;
+  if (!session.phrases.includes(progress.phrase.text)) session.phrases.push(progress.phrase.text);
   progress.place = place;
-  if (result === 'finished' || result === 'dropped') {
-    progress.left = { text: progress.phrase.text, result }; progress.phrase = null;
-  }
-  $('stepMsg').textContent = ['next', 'back', 'again'].includes(result) ? txt('did_' + result, { step: place.stepId }) : '';
+  if (result === 'finished' || result === 'dropped') leavePhrase(result);
+  $('stepMsg').textContent = result === 'next' ? txt('did_next', { step: place.stepId }) : '';
   saveProgress(); renderSteps();
 }
-function scoreTry(correct) {
-  if (!progress.session || !onPhrase() || progress.place.asking) return;
-  stop();
-  progress.session.tries++; if (correct) progress.session.correct++;
-  follow(score(levelNow(), progress.place, correct));
-}
-function answer(choice) { stop(); follow(choose(levelNow(), progress.place, choice)); }
 
 // Show the card. Nothing is changed here, so it is safe to call at any time.
 function renderSteps() {
@@ -540,18 +547,21 @@ function renderSteps() {
   renderSessions(); $('pause').value = pauseSeconds();
   const playing = stepNow(); // Play runs this step, if there is one
   show('playHint', playing); show('tune', playing); show('silent', current && current.fade === 'text' && !playing);
-  if (playing) $('playHint').textContent = txt('play_step', { step: playing.id });
+  if (playing) $('playHint').textContent = txt(progress.place.state === 'backup' ? 'play_backup' : 'play_step', { step: playing.id });
+  // Inside a step the fade level is not used, so the note names on the tiles can change.
+  if (current) { timeline = tuneLine(); $('words').querySelectorAll('.note').forEach((el, i) => { el.textContent = timeline[i].note; }); }
   if (!level) return;
 
   const { session, place, phrase, left } = progress, rule = moveUpRule(), last = !levelAfter();
   const parts = { n: sessionsInARow(countedSessions(), level.id, rule.percent), need: rule.sessionsInARow, percent: rule.percent };
   $('levelName').textContent = level.name;
-  $('levelRun').textContent = txt('level_run', parts) + (last ? ' · ' + txt('level_last') : '');
-  show('moveUpBox', !session && !last && readyToMoveUp(countedSessions(), level.id, rule));
-  $('moveUpText').textContent = txt('move_up_text', parts);
+  $('levelRun').textContent = level.scored ? txt('level_run', parts) + (last ? ' · ' + txt('level_last') : '') : txt('level_unscored');
+  show('comfortable', !level.scored); // Level I: the therapist simply decides
+  show('moveUpBox', level.scored && !session && readyToMoveUp(countedSessions(), level.id, rule));
+  $('moveUpText').textContent = txt(last ? 'levels_complete' : 'move_up_text', parts); show('moveUp', !last);
 
-  show('sessionStart', !session); show('sessionEnd', session); show('sessionScore', session);
-  if (session) $('sessionScore').textContent = session.tries ? txt('session_score', { ...session, percent: percent(session) }) : txt('session_none');
+  show('sessionStart', level.scored && !session); show('sessionEnd', session); show('sessionScore', session);
+  if (session) $('sessionScore').textContent = session.possible ? txt('session_score', { ...session, percent: percent(session) }) : txt('session_none');
   $('levelChange').disabled = !!session; // a session belongs to one level
 
   // Which phrase? After one is finished or dropped, a different one must be chosen.
@@ -563,22 +573,30 @@ function renderSteps() {
     : current ? txt('phrase_ready', { phrase: current.text.trim() }) : txt('phrase_none');
 
   show('stepNow', onPhrase());
-  const at = level.steps.findIndex((s) => s.id === place.stepId), step = level.steps[at];
-  $('stepOf').textContent = txt('step_of', { a: at + 1, b: level.steps.length });
+  const step = stepAt(level, place), list = playList(level, place), { state } = place;
+  $('stepOf').textContent = txt('step_of', { a: level.steps.indexOf(step) + 1, b: level.steps.length });
   $('stepName').textContent = step.id + ' ' + step.name; $('stepWhat').textContent = step.what;
-  show('stepReturned', place.returned);
-  show('songNote', step.play.some((p) => p.do === 'speechsong'));
-  show('noQuestions', step.play.some((p) => p.text === 'fromPhrase') && !(current && current.questions.length));
-  show('firstSound', step.help.includes('firstSound'));
-  show('scoreHint', !session && !place.asking); show('scoreBox', session && !place.asking);
-  show('askBox', place.asking); show('askBack', canGoBack(level, place));
+  show('songNote', list.some((p) => p.do === 'speechsong'));
+  show('noQuestions', list.some((p) => p.text === 'fromPhrase') && !(current && current.questions.length));
+  show('firstSound', step.rule === 'cue');
+
+  show('nextTune', step.rule === 'none');
+  show('scoreHint', level.scored && !session);
+  show('backupBox', session && state === 'backup');
+  $('backupText').textContent = txt('backup_text', { step: step.id, backup: step.backup });
+  $('tryAgain').textContent = txt('try_again', { step: step.id });
+  show('retryNote', session && state === 'retry'); show('bonusText', session && state === 'bonus');
+  // Which buttons? They depend on the step's rule.
+  const [yes, no] = state === 'bonus' ? ['yes', 'no'] : step.rule === 'single' ? ['acceptable', 'not_acceptable'] : ['correct', 'not_correct'];
+  show('scoreBox', session && state !== 'backup'); show('scoreCue', step.rule === 'cue');
+  $('scoreYes').textContent = txt(yes); $('scoreNo').textContent = txt(no);
 }
 
 // The Progress section: the latest sessions, newest first, and the numbers for moving up.
 function renderSessions() {
   const level = levelNow(), rule = moveUpRule(), all = savedSessions();
-  $('sessionRun').textContent = level
-    ? `${txt('session_level', { level: level.id })}. ${txt('level_run', { n: sessionsInARow(countedSessions(), level.id, rule.percent), need: rule.sessionsInARow, percent: rule.percent })}` : '';
+  const run = level && { n: sessionsInARow(countedSessions(), level.id, rule.percent), need: rule.sessionsInARow, percent: rule.percent };
+  $('sessionRun').textContent = level ? `${txt('session_level', { level: level.id })}. ${level.scored ? txt('level_run', run) : txt('level_unscored')}` : '';
   $('rulePercent').value = rule.percent; $('ruleSessions').value = rule.sessionsInARow;
   $('sessionList').replaceChildren(...all.slice(-10).reverse().map((s) => {
     const li = make('li');
@@ -593,32 +611,34 @@ $('levelChange').onclick = () => {
   if (progress.session || !confirm(txt('level_change_ask'))) return;
   startLevel(null); $('stepMsg').textContent = ''; saveProgress(); renderSteps();
 };
-// Only this button moves a patient up. It never happens by itself.
-$('moveUp').onclick = () => {
-  startLevel(levelAfter().id); $('stepMsg').textContent = txt('moved_up'); saveProgress(); renderSteps();
+// Only these two buttons move a patient up. It never happens by itself.
+$('moveUp').onclick = $('comfortable').onclick = () => {
+  stop(); startLevel(levelAfter().id); $('stepMsg').textContent = txt('moved_up'); saveProgress(); renderSteps();
 };
+$('nextTune').onclick = () => { stop(); leavePhrase('tune'); $('stepMsg').textContent = ''; saveProgress(); renderSteps(); };
 $('sessionStart').onclick = () => {
-  progress.session = { date: dayKey(new Date()), level: progress.level, tries: 0, correct: 0 };
+  progress.session = { date: dayKey(new Date()), level: progress.level, points: 0, possible: 0, phrases: [] };
   progress.left = null; // a new session may use any phrase again
   $('stepMsg').textContent = ''; saveProgress(); renderSteps();
 };
 $('sessionEnd').onclick = () => {
   const s = progress.session;
-  // If saving fails, keep the session open so its tries are not lost.
-  if (s.tries && !write(SESSIONS_KEY, [...savedSessions(), s])) { $('stepMsg').textContent = txt('save_failed'); return; }
-  $('stepMsg').textContent = s.tries ? txt('session_saved', { ...s, percent: percent(s) }) : txt('session_empty');
-  progress.session = null; saveProgress(); renderSteps();
+  // If saving fails, keep the session open so its points are not lost.
+  if (s.possible && !write(SESSIONS_KEY, [...savedSessions(), s])) { $('stepMsg').textContent = txt('save_failed'); return; }
+  $('stepMsg').textContent = s.possible ? txt('session_saved', { ...s, percent: percent(s) }) : txt('session_empty');
+  // A step that was not finished does not count. The next session begins it again.
+  progress.place = firstTry(progress.place.stepId);
+  stop(); progress.session = null; saveProgress(); renderSteps();
 };
 $('phraseUse').onclick = () => {
   progress.phrase = phraseOnScreen(); progress.place = firstPlace(levelNow()); progress.left = null;
   $('stepMsg').textContent = ''; saveProgress(); renderSteps();
 };
 $('phraseBack').onclick = () => { editing = null; openPhrase(progress.phrase); showResult(); };
-$('correct').onclick = () => scoreTry(true);
-$('notCorrect').onclick = () => scoreTry(false);
-$('askAgain').onclick = () => answer('again');
-$('askBack').onclick = () => answer('back');
-$('askLeave').onclick = () => answer('leave');
+$('scoreYes').onclick = () => scoreTry('yes');
+$('scoreCue').onclick = () => scoreTry('cue');
+$('scoreNo').onclick = () => scoreTry('no');
+$('tryAgain').onclick = () => { stop(); progress.place = tryAgain(progress.place); saveProgress(); renderSteps(); };
 $('rulePercent').onchange = $('ruleSessions').onchange = () => {
   // Keep to whole numbers inside the limits. An empty box goes back to the number in steps.json.
   const number = (id, max, usual) => Math.min(max, Math.max(1, Math.round(+$(id).value) || usual));
@@ -630,7 +650,7 @@ $('rulePercent').onchange = $('ruleSessions').onchange = () => {
 };
 
 $('pause').onchange = () => {
-  progress.pause = Math.min(30, Math.max(1, Math.round(+$('pause').value) || stepFile.pauseSeconds));
+  progress.pause = Math.min(30, Math.max(1, Math.round(+$('pause').value) || stepFile.pauseBetweenPhrases));
   saveProgress(); renderSteps();
 };
 // One question on each line. They belong to the phrase, so Save keeps them with it.
@@ -643,9 +663,9 @@ $('questions').oninput = () => {
 async function loadSteps() {
   try { stepFile = await (await fetch('steps.json')).json(); } catch { $('stepFail').hidden = false; return; }
   $('level').replaceChildren(...stepFile.levels.map((l) => { const o = make('option', l.name); o.value = l.id; return o; }));
-  // If the saved step is no longer in steps.json, begin that level again.
+  // If there is no saved step, or it is no longer in steps.json, begin that level again.
   const level = levelNow();
-  if (level && !level.steps.some((x) => x.id === progress.place.stepId)) progress.place = firstPlace(level);
+  if (level && !(progress.place && stepAt(level, progress.place))) progress.place = firstPlace(level);
   renderSteps();
 }
 loadSteps();
@@ -783,11 +803,11 @@ $('csv').onclick = () => {
   $('logMsg').textContent = rows.length ? '' : txt('csv_empty');
   if (rows.length) download('practice-log', 'date,attempts,step', rows);
 };
-// Therapist sessions: one row each. No names.
+// Therapist sessions: one row each. No names and no phrases.
 $('sessionCsv').onclick = () => {
-  const rows = savedSessions().map((s) => [s.date, s.level, s.tries, s.correct, percent(s)].join(','));
+  const rows = savedSessions().map((s) => [s.date, s.level, s.points, s.possible, percent(s)].join(','));
   $('sessionMsg').textContent = rows.length ? '' : txt('csv_empty');
-  if (rows.length) download('sessions', 'date,level,tries,correct,percent', rows);
+  if (rows.length) download('sessions', 'date,level,points,possible,percent', rows);
 };
 // The page may stay open past midnight, so refresh the count when someone comes back to it.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) showToday(); });

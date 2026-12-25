@@ -116,6 +116,7 @@
       <div id="levelNow" hidden>
         <p><b id="levelName" lang="en"></b></p>
         <p class="small" id="levelRun"></p>
+        <button id="comfortable" class="secondary" data-t="comfortable" hidden></button>
         <div id="moveUpBox" hidden>
           <p id="moveUpText"></p>
           <button id="moveUp" data-t="move_up"></button>
@@ -134,19 +135,18 @@
           <p class="small" id="songNote" data-t="song_note" hidden></p>
           <p class="small" id="noQuestions" data-t="no_questions" hidden></p>
           <button id="firstSound" class="secondary" data-t="first_sound" hidden></button>
-          <p class="small" id="stepReturned" data-t="step_returned" hidden></p>
           <p class="small" id="scoreHint" data-t="score_hint" hidden></p>
-          <div class="row pair" id="scoreBox" hidden>
-            <button id="correct" class="secondary score" data-t="correct"></button>
-            <button id="notCorrect" class="secondary score" data-t="not_correct"></button>
+          <button id="nextTune" data-t="next_tune" hidden></button>
+          <div id="backupBox" hidden>
+            <p id="backupText"></p>
+            <button id="tryAgain"></button>
           </div>
-          <div id="askBox" hidden>
-            <p data-t="ask_text"></p>
-            <div class="row">
-              <button id="askAgain" class="secondary" data-t="ask_again"></button>
-              <button id="askBack" class="secondary" data-t="ask_back"></button>
-              <button id="askLeave" class="secondary" data-t="ask_leave"></button>
-            </div>
+          <p id="retryNote" data-t="retry_note" hidden></p>
+          <p id="bonusText" data-t="bonus_text" hidden></p>
+          <div class="row pair" id="scoreBox" hidden>
+            <button id="scoreYes" class="secondary score"></button>
+            <button id="scoreCue" class="secondary score" data-t="correct_cue"></button>
+            <button id="scoreNo" class="secondary score"></button>
           </div>
         </div>
         <button id="levelChange" class="secondary" data-t="level_change"></button>

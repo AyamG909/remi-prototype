@@ -96,8 +96,9 @@ ul { list-style:none; padding:0; margin:8px 0; }
 #how ol { padding-left:1.4em; margin:8px 0 14px; } #how li { margin:8px 0; } #how li::marker { font-weight:700; color:var(--high); }
 
 /* Steps and sessions. Correct and Not correct look the same, so neither is the easier tap. */
+#scoreBox button { padding:10px 8px; line-height:1.3; }
 button.score { min-height:64px; font-size:1.15rem; font-weight:700; }
-#phraseBox, #stepNow, #moveUpBox { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
+#phraseBox, #stepNow, #moveUpBox, #backupBox { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
 #levelChange { margin-top:18px; }
 #sessionList li { display:flex; flex-wrap:wrap; gap:4px 14px; padding:8px 0; border-bottom:1px solid var(--line); }
 #sessionList li span:last-child { margin-left:auto; font-weight:700; }
