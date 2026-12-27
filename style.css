@@ -46,7 +46,6 @@ summary { font-weight:700; font-size:1.1rem; cursor:pointer; min-height:32px; }
 .crit { display:flex; gap:10px; align-items:center; min-height:48px; } .crit input { width:24px; height:24px; flex:none; accent-color:var(--low); }
 h3 { font-size:1.05rem; margin:14px 0 4px; }
 input[type=number] { font:inherit; color:inherit; width:90px; min-height:44px; padding:6px 10px; border:1px solid var(--line); border-radius:10px; }
-.warn { color:#9a3412; font-weight:700; }
 
 /* Header and section buttons: along the bottom on a phone, under the header on a wide screen */
 header { display:flex; align-items:center; gap:12px; margin-bottom:14px; }

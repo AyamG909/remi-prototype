@@ -74,7 +74,6 @@ export const TEXT = {
   tag_split: ['split changed', 'बँटवारा बदला गया'],
   tag_fade: ['fade level {n}', 'सहायता स्तर {n}'],
 
-  steps_warning: ['Steps summarised from the original MIT chapter by Sparks (2008). Not yet checked by a speech therapist. Do not use with patients.', 'ये चरण स्पार्क्स (2008) के मूल MIT अध्याय का सार हैं। इन्हें अभी किसी स्पीच थेरेपिस्ट ने नहीं जाँचा है। मरीज़ों के साथ इस्तेमाल न करें।'],
   level_pick: ['Level', 'लेवल'],
   level_change_ask: ['Change the level? The count of sessions in a row starts again. Saved sessions are kept.', 'लेवल बदलें? लगातार सत्रों की गिनती फिर से शुरू होगी। सहेजे गए सत्र बने रहेंगे।'],
   level_run: ['Sessions in a row at {percent}% or more: {n} of {need}', 'लगातार सत्र जिनमें {percent}% या ज़्यादा अंक: {need} में से {n}'],

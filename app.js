@@ -682,7 +682,6 @@ function renderSteps() {
   if (!stepFile || !levelNow()) return;
   const level = levelNow(), show = (id, yes) => { $(id).hidden = !yes; };
   const { session, place, phrase, running } = progress, rule = moveUpRule(), last = !levelAfter();
-  show('stepWarn', !stepFile.checkedByTherapist);
   renderSessions(); $('pause').value = pauseSeconds(); $('level').value = level.id;
   show('silent', current && current.fade === 'text' && !running);
   if (current) { timeline = tuneLine(); $('words').querySelectorAll('.note').forEach((el, i) => { if (timeline[i]) el.textContent = timeline[i].note; }); }
