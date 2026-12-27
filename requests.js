@@ -27,3 +27,10 @@ export function updatePhrase(list, oldText, phrase) {
 
 // The next place in the list. by is 1 for Next and -1 for Back. The list wraps round.
 export function movePlace(at, by, length) { return (at + by + length) % length; }
+
+// Is it time to remind the therapist to change the home phrases? Dates look like '2026-12-28'.
+// The chapter wants long, varied phrase lists but gives no number, so 7 days is OUR GUESS.
+export const HOME_DAYS = 7;
+export function isTimeToChange(changed, today) {
+  return !!changed && (Date.parse(today) - Date.parse(changed)) / 86400000 >= HOME_DAYS;
+}

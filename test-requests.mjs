@@ -1,5 +1,5 @@
 // Tests for the home practice list. Run with: node test-requests.mjs
-import { HOME_LIMIT, isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace } from './requests.js';
+import { HOME_LIMIT, isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange } from './requests.js';
 
 let bad = 0, count = 0;
 function check(name, got, want) {
@@ -28,6 +28,10 @@ check('an edit of a phrase that is not ticked does nothing', updatePhrase(five, 
 check('Next goes right round', [0, 1, 2].map((i) => movePlace(i, 1, 3)), [1, 2, 0]);
 check('Back goes right round', [0, 1, 2].map((i) => movePlace(i, -1, 3)), [2, 0, 1]);
 check('one phrase stays where it is', [movePlace(0, 1, 1), movePlace(0, -1, 1)], [0, 0]);
+
+check('reminder after 7 days, not 6', [isTimeToChange('2026-12-22', '2026-12-28'), isTimeToChange('2026-12-21', '2026-12-28')], [false, true]);
+check('reminder across a new year', isTimeToChange('2026-12-28', '2027-01-04'), true);
+check('no date saved: no reminder', isTimeToChange(null, '2026-12-28'), false);
 
 console.log(`\n${count - bad} of ${count} home practice checks pass`);
 if (bad) process.exitCode = 1;

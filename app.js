@@ -3,7 +3,7 @@
 // them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
 import { firstTry, firstPlace, stepAt, score, tryAgain, isUnfinished, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
-import { isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace } from './requests.js';
+import { isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange } from './requests.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -475,15 +475,29 @@ function renderSaved() {
 // ---- the home practice list -----------------------------------------------------------
 // The phrases ticked for this patient's home practice. The rules are in requests.js. The list
 // keeps its own copy of each phrase, so changeHome must be called whenever a pack changes.
-const HOME_KEY = 'remi.home.v1';
+const HOME_KEY = 'remi.home.v1', HOME_DATE_KEY = 'remi.homeDate.v1', HOME_ON_KEY = 'remi.homeOn.v1';
 function homeList() { return read(own(HOME_KEY)) || []; }
+// Save the list and the day it changed, for the reminder on the setup card.
+function storeHome(list) { return write(own(HOME_KEY), list) && write(own(HOME_DATE_KEY), dayKey(new Date())); }
+// Has the therapist allowed home practice for this patient? Off until they tick it.
+function homeOn() { return read(own(HOME_ON_KEY)) === true; }
+$('homeOn').onchange = () => {
+  $('homeMsg').textContent = write(own(HOME_ON_KEY), $('homeOn').checked) ? '' : txt('save_failed');
+  // Phrases ticked before v1.4.3 have no date, so count the 7 days from now.
+  if (homeOn() && homeList().length && !read(own(HOME_DATE_KEY))) write(own(HOME_DATE_KEY), dayKey(new Date()));
+  showPatientCard();
+};
+// Only a reminder. It never blocks anything.
+function showReminder() {
+  $('homeOld').hidden = !(homeOn() && homeList().length && isTimeToChange(read(own(HOME_DATE_KEY)), dayKey(new Date())));
+}
 
 function homeTick(p) {
   const label = make('label', '', 'crit'), box = make('input'), msg = make('div', '', 'msg');
   box.type = 'checkbox'; box.checked = isTicked(homeList(), p.text); msg.setAttribute('role', 'status');
   box.onchange = () => {
     const r = box.checked ? tickPhrase(homeList(), p) : { ok: true, list: untickPhrase(homeList(), p.text) };
-    const saved = r.ok && write(own(HOME_KEY), r.list);
+    const saved = r.ok && storeHome(r.list);
     if (!saved) box.checked = !box.checked;
     document.querySelectorAll('#saved .msg').forEach((m) => { m.textContent = ''; });
     msg.textContent = !r.ok ? txt('home_full') : saved ? '' : txt('save_failed');
@@ -502,13 +516,16 @@ function changeHome(pack, oldText, phrase) {
     who = p.id; // own() and loadPack() now mean this patient
     const list = homeList();
     if (who !== now && loadPack('mine').some((x) => x.text === oldText)) return;
-    if (isTicked(list, oldText)) write(own(HOME_KEY), phrase ? updatePhrase(list, oldText, phrase) : untickPhrase(list, oldText));
+    if (isTicked(list, oldText)) storeHome(phrase ? updatePhrase(list, oldText, phrase) : untickPhrase(list, oldText));
   });
   who = now;
 }
 
 // Home practice can be opened if a phrase is ticked or there is one on screen.
-function showPatientCard() { $('patientCard').hidden = !current && !homeList().length; }
+function showPatientCard() {
+  $('patientCard').hidden = !current && !homeList().length;
+  $('homeOn').checked = homeOn(); showReminder();
+}
 
 function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
@@ -550,7 +567,7 @@ function renderPatients() {
   $('patientPick').value = who; $('patientDelete').hidden = patients.length < 2;
 }
 function switchPatient(id) {
-  stop(); who = id; write(WHO_KEY, id); progress = loadProgress(); undoTo = null;
+  stop(); $('homeMsg').textContent = ''; who = id; write(WHO_KEY, id); progress = loadProgress(); undoTo = null;
   prepareLevel(); renderPatients(); renderSaved(); renderSteps(); showToday();
 }
 $('patientPick').onchange = () => switchPatient($('patientPick').value);
@@ -565,7 +582,7 @@ $('patientAdd').onclick = () => {
 $('patientDelete').onclick = () => {
   const p = patients.find((x) => x.id === who);
   if (!confirm(txt('patient_delete_ask', { code: p.code }))) return;
-  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY, HOME_KEY].forEach((k) => localStorage.removeItem(own(k)));
+  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY, HOME_KEY, HOME_DATE_KEY, HOME_ON_KEY].forEach((k) => localStorage.removeItem(own(k)));
   if (who === '1') { storePack('mine', []); localStorage.removeItem('remi.progress.v1'); }
   patients = patients.filter((x) => x.id !== who); write(PATIENTS_KEY, patients); switchPatient(patients[0].id);
 };
@@ -978,8 +995,8 @@ $('homeNext').onclick = () => moveHome(1);
 
 $('toPatient').onclick = () => {
   const ready = current || homeList().length;
-  $('viewMsg').textContent = ready ? '' : txt('need_phrase');
-  if (!ready) return;
+  $('homeMsg').textContent = !homeOn() ? txt('home_first') : ready ? '' : txt('need_phrase');
+  if (!homeOn() || !ready) return;
   if (pin) openPatient(); else setPin(openPatient);
 };
 $('showWords').checked = read(WORDS_KEY) === true; // off: the chapter says not to add written words
@@ -1029,7 +1046,7 @@ function showToday() {
   );
   $('logToday').textContent = txt('log_today', { n, ...TARGET });
   $('logTarget').textContent = txt('log_target', TARGET);
-  drawLog(log);
+  drawLog(log); showReminder();
 }
 
 function drawLog(log) {
@@ -1141,7 +1158,7 @@ function showLanguage() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = txt(el.dataset.t); });
   $('lang').textContent = lang === 'hi' ? 'English' : 'हिन्दी'; // the button names the other language
-  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('sessionMsg').textContent = $('stepMsg').textContent = $('splitMsg').textContent = '';
+  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('sessionMsg').textContent = $('homeMsg').textContent = $('stepMsg').textContent = $('splitMsg').textContent = '';
   if ($('noteBox').open) $('noteBox').close();
   pickVoice(); renderSaved(); renderSteps(); showToday();
 }

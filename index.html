@@ -63,6 +63,7 @@
       <button id="sessionStart" class="big"></button>
       <div class="msg good" id="stepMsg" role="status"></div>
       <p id="stepFail" data-t="steps_failed" hidden></p>
+      <p id="homeOld" data-t="home_old" hidden></p>
       <p class="small" id="levelRun"></p>
       <button id="comfortable" class="secondary" data-t="comfortable" hidden></button>
       <div id="moveUpBox" hidden>
@@ -149,7 +150,10 @@
     </div>
 
     <div class="card therapistOnly" id="patientCard" hidden>
+      <label class="crit"><input type="checkbox" id="homeOn"><span data-t="home_on"></span></label>
+      <p class="small" data-t="home_on_hint"></p>
       <button id="toPatient" data-t="to_patient"></button>
+      <div class="msg" id="homeMsg" role="status"></div>
       <p class="small" data-t="patient_hint"></p>
       <label class="crit"><input type="checkbox" id="showWords"><span data-t="show_words"></span></label>
       <p class="small" data-t="show_words_hint"></p>
