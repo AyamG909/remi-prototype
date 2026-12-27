@@ -55,9 +55,10 @@ export function tryAgain(place) { return { ...place, state: 'retry' }; }
 // and the next session begins it again with firstTry.
 export function isUnfinished(place) { return place.state !== 'first'; }
 
-// What Play should run now: the step itself, or its backup.
+// What Play should run now: the step itself, its backup, or the wider question in IV.4.
 export function playList(level, place) {
   const step = stepAt(level, place);
+  if (place.state === 'bonus') return [{ do: 'ask', text: 'wider', sung: false, tap: false }, { do: 'turn', tap: false }];
   if (place.state !== 'backup') return step.play;
   if (step.backupPlay) return step.backupPlay; // IV.1 has its own
   const easier = level.steps.find((s) => s.id === step.backup);

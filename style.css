@@ -30,7 +30,10 @@ textarea { width:100%; font:inherit; font-size:1.6rem; padding:10px 12px; border
 select { font:inherit; color:inherit; background:#fff; padding:8px 10px; min-height:44px; max-width:100%; border-radius:10px; border:1px solid var(--line); }
 #splitInput { font:inherit; font-size:1.3rem; color:inherit; padding:6px 10px; min-height:44px; width:220px; max-width:100%; border:1px solid var(--line); border-radius:10px; }
 #splitBox, #questionBox { margin-top:12px; } #questions { font-size:1.2rem; margin-top:8px; }
-#tune { margin-top:10px; }
+#tuneBox { margin-top:12px; } #wider { font-size:1.2rem; margin-top:10px; }
+.group { display:flex; gap:8px; } .group select { min-width:0; } button.slim { min-height:44px; padding:6px 14px; font-size:1rem; }
+button.big { width:100%; min-height:64px; font-size:1.25rem; font-weight:700; margin-top:12px; }
+.halt { display:none; } body.playing .go, body.playing #play svg { display:none; } body.playing .halt { display:inline; }
 .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
 .pair button { flex:1; }
 .field { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; margin:12px 0 4px; }
@@ -53,7 +56,7 @@ nav button { flex:1; display:flex; flex-direction:column; align-items:center; ga
 nav svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 nav button[aria-current=page] { color:var(--low); background:var(--lowTint); font-weight:700; }
 .tab { display:none; }
-main[data-tab=practice] #tab-practice, main[data-tab=phrases] #tab-phrases, main[data-tab=progress] #tab-progress, main[data-tab=more] #tab-more { display:block; }
+main[data-tab=practice] #tab-practice, main[data-tab=phrases] #tab-phrases, main[data-tab=phrases] #tab-tune, main[data-tab=progress] #tab-progress, main[data-tab=more] #tab-more { display:block; }
 #update { position:sticky; top:8px; z-index:5; width:100%; margin-bottom:12px; background:#9a3412; border-color:#9a3412; }
 @media (min-width:760px) {
   main { padding-bottom:40px; padding-top:24px; }
@@ -95,13 +98,38 @@ ul { list-style:none; padding:0; margin:8px 0; }
 #saved li button { min-height:44px; padding:6px 12px; font-size:.95rem; }
 #how ol { padding-left:1.4em; margin:8px 0 14px; } #how li { margin:8px 0; } #how li::marker { font-weight:700; color:var(--high); }
 
-/* Steps and sessions. Correct and Not correct look the same, so neither is the easier tap. */
-#scoreBox button { padding:10px 8px; line-height:1.3; }
-button.score { min-height:64px; font-size:1.15rem; font-weight:700; }
-#phraseBox, #stepNow, #moveUpBox, #backupBox { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
-#levelChange { margin-top:18px; }
-#sessionList li { display:flex; flex-wrap:wrap; gap:4px 14px; padding:8px 0; border-bottom:1px solid var(--line); }
-#sessionList li span:last-child { margin-left:auto; font-weight:700; }
+/* Sessions. Correct and Not correct look the same, so neither is the easier tap. */
+button.score { min-height:72px; font-size:1.2rem; font-weight:700; line-height:1.25; padding:8px; }
+#moveUpBox { border-top:1px solid var(--line); margin-top:14px; padding-top:8px; }
+#sessionList li { padding:4px 0; }
+#sessionList button { display:flex; flex-wrap:wrap; gap:4px 14px; width:100%; color:var(--ink); border-color:var(--line); font-size:1rem; text-align:left; }
+#sessionList b { margin-left:auto; }
+
+/* The session screen: step at the top, tune and Play in the middle, scores under the thumb */
+#run { display:none; }
+body.running #run { display:flex; flex-direction:column; gap:10px; position:fixed; inset:0; z-index:10; overflow-y:auto; background:var(--bg);
+  padding:calc(10px + env(safe-area-inset-top)) max(14px,calc(50vw - 380px)) calc(12px + env(safe-area-inset-bottom)); }
+#runBar { display:flex; align-items:center; gap:10px; } #runBar div { flex:1; text-align:center; line-height:1.3; }
+#runBar b, #runBar span { display:block; }
+#stepNow p { margin:2px 0; } #stepNow h3 { font-size:1.3rem; margin:0; } #retryNote { font-weight:700; color:var(--high); }
+#runStage { flex:1; display:flex; flex-direction:column; justify-content:center; }
+#run .words { gap:4px 14px; margin:0 0 6px; } #run .word { gap:4px; }
+#run .syl { min-width:50px; padding:6px 4px; border-radius:12px; cursor:default; }
+#run .syl.H { margin-bottom:16px; } #run .syl.L { margin-top:16px; }
+#run .syl .dev { font-size:1.6rem; line-height:1.4; } #run .syl .tr, #run .syl .note, #run .syl .hand { display:none; }
+#run .syl .mark { font-size:.9rem; line-height:1.3; }
+#run #sign { margin:6px 0; padding:6px 10px; } #run #sign b { display:inline; font-size:1.3rem; margin-right:8px; }
+#runFoot { display:grid; gap:10px; } #runFoot button { width:100%; }
+#scoreBox { display:flex; gap:10px; } #scoreBox button { flex:1; }
+.between { flex:1; display:flex; flex-direction:column; justify-content:center; gap:12px; text-align:center; }
+#pauseNext { font-size:2rem; font-weight:700; margin:0; } #pauseText, #doneText { font-size:1.3rem; margin:0; }
+
+.filebtn { display:inline-flex; align-items:center; min-height:48px; padding:10px 18px; border:1px solid var(--low); border-radius:12px; background:#fff; color:var(--low); font-size:1.05rem; cursor:pointer; }
+.filebtn input { position:absolute; opacity:0; width:1px; height:1px; } .filebtn:focus-within { outline:3px solid var(--high); outline-offset:2px; }
+
+/* Session note */
+#noteBox { width:560px; } #noteText { font:inherit; white-space:pre-wrap; margin:0; max-height:55vh; overflow:auto; }
+@media print { body > :not(#noteBox) { display:none !important; } #noteBox { position:static; border:0; width:auto; max-width:none; } #noteBox > :not(pre) { display:none; } #noteText { max-height:none; overflow:visible; } }
 
 /* Practice log: one bar per day, with the daily target shaded behind */
 #logPlot { position:relative; height:160px; display:flex; border-bottom:1px solid var(--muted); margin-top:10px; }
@@ -126,13 +154,14 @@ dialog::backdrop { background:rgba(10,25,30,.55); }
 /* Patient view: only the phrase, Play and "I practised", all large */
 .patientOnly { display:none; }
 body.patient .patientOnly { display:block; }
-body.patient .therapistOnly, body.demo .therapistOnly, body.patient .syl .tr, body.patient .syl .note { display:none !important; }
+body.patient .therapistOnly, body.demo .therapistOnly, body.patient .syl .tr, body.patient .syl .note, body.patient.noWords .syl .dev, body.patient.noWords .syl .mark, body.patient.noWords #signQuestion { display:none !important; }
 body.patient .syl, body.demo .syl { cursor:default; }
 body.patient .syl { min-width:78px; } body.patient .syl .dev { font-size:2.7rem; } body.patient .syl .hand { font-size:1.6rem; }
 body.patient #play { min-height:96px; font-size:1.7rem; } body.patient #silent { font-size:1.1rem; }
 #practised { width:100%; min-height:72px; font-size:1.3rem; margin-top:14px; }
 #practised b, #practised span, #today span { display:block; line-height:1.4; } #practised span { font-size:1.05rem; }
 #today { text-align:center; font-size:1.15rem; margin:12px 0 0; }
+body.patient.noWords .syl { min-height:96px; display:flex; align-items:center; justify-content:center; } body.patient.noWords .syl .hand { font-size:2.4rem; }
 #toTherapist { font-size:1rem; margin:0 auto; }
 
 /* Small phones: tighter tiles, so two short words fit on a line and Play stays in reach */
@@ -147,7 +176,7 @@ body.patient #play { min-height:96px; font-size:1.7rem; } body.patient #silent {
 body.demo #demoExit { display:block; } body.demo.playing #demoExit { visibility:hidden; }
 body.demo header { display:none; }
 body.demo main { max-width:none; min-height:100vh; min-height:100dvh; padding:20px; display:flex; align-items:center; justify-content:center; }
-body.demo #tab-practice { width:100%; } body.demo .card { background:none; border:0; padding:0; margin:0; }
+body.demo #tab-tune { width:100%; } body.demo .card { background:none; border:0; padding:0; margin:0; }
 body.demo .words { gap:1.2vh 2.6vw; margin-bottom:5vh; } body.demo .word { gap:.6vw; }
 body.demo .syl { min-width:clamp(76px,10vw,230px); padding:1.6vh 1vw; border-radius:clamp(14px,1.4vw,28px); }
 body.demo .syl.H { margin-bottom:clamp(28px,7vh,90px); } body.demo .syl.L { margin-top:clamp(28px,7vh,90px); }
@@ -156,3 +185,11 @@ body.demo .syl .tr, body.demo .syl .mark, body.demo .syl .note { font-size:clamp
 body.demo .syl .hand { font-size:clamp(1.5rem,2.6vw,3.2rem); }
 body.demo #play { width:auto; min-width:min(80vw,420px); margin:0 auto; min-height:88px; font-size:1.8rem; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+@media (min-height:780px) { #run .syl { min-width:62px; padding:8px 6px; } #run .syl .dev { font-size:2.1rem; } #run #play { min-height:72px; } }
+/* Session screen on short phones: tighter, so Play and the scores still fit without scrolling */
+@media (max-height:720px) {
+  body.running #run { gap:6px; padding-top:6px; padding-bottom:8px; }
+  #run #stepOf { display:none; } #run #stepNow h3 { font-size:1.1rem; } #run #stepNow p { font-size:.92rem; line-height:1.35; }
+  #run .syl { padding:3px; min-width:44px; } #run .syl.H { margin-bottom:10px; } #run .syl.L { margin-top:10px; } #run .syl .dev { font-size:1.35rem; line-height:1.3; }
+  #run #play { min-height:54px; margin-top:4px; } #run button.score { min-height:58px; font-size:1.05rem; } #runFoot { gap:6px; } #run #sign b { font-size:1.1rem; } #run #signEn { font-size:1rem; }
+}

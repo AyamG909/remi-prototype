@@ -46,7 +46,40 @@
     <button data-go="more"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg><span data-t="tab_more"></span></button>
   </nav>
 
-  <section class="tab" id="tab-practice">
+  <section class="tab therapistOnly" id="tab-practice">
+    <div class="card" id="steps">
+      <h2 data-t="setup_title"></h2>
+      <p class="small" data-t="setup_intro"></p>
+      <p class="small" data-t="who_for"></p>
+      <div class="field"><label for="patientPick" data-t="patient"></label>
+        <span class="group"><select id="patientPick"></select><button id="patientAdd" class="secondary slim" data-t="patient_add"></button></span></div>
+      <div class="field"><label for="level" data-t="level_pick"></label> <select id="level" lang="en"></select></div>
+      <div class="field"><label for="set" data-t="set_pick"></label>
+        <span class="group"><select id="set"><option value="all" data-t="set_all"></option></select>
+        <select id="count"><option>5</option><option selected>8</option><option>10</option><option>15</option></select></span></div>
+      <p class="small" id="setInfo"></p>
+      <button id="sessionStart" class="big"></button>
+      <div class="msg good" id="stepMsg" role="status"></div>
+      <p class="warn small" id="stepWarn" data-t="steps_warning" hidden></p>
+      <p id="stepFail" data-t="steps_failed" hidden></p>
+      <p class="small" id="levelRun"></p>
+      <button id="comfortable" class="secondary" data-t="comfortable" hidden></button>
+      <div id="moveUpBox" hidden>
+        <p id="moveUpText"></p>
+        <button id="moveUp" data-t="move_up"></button>
+      </div>
+    </div>
+    <details class="card">
+      <summary data-t="options_title"></summary>
+      <label class="crit"><input type="checkbox" id="auto"><span data-t="auto"></span></label>
+      <label class="crit"><input type="checkbox" id="self"><span data-t="self"></span></label>
+      <div class="field"><label for="pause" data-t="pause"></label> <input type="number" id="pause" min="1" max="30" step="1" inputmode="numeric"></div>
+      <p class="small" data-t="clicker_hint"></p>
+      <button id="patientDelete" class="secondary" data-t="patient_delete"></button>
+    </details>
+  </section>
+
+  <section class="tab" id="tab-tune">
     <div class="card therapistOnly" id="entry">
       <label for="phrase" class="title" data-t="phrase_label"></label>
       <textarea id="phrase" rows="2" lang="hi" placeholder="मुझे पानी चाहिए"></textarea>
@@ -59,24 +92,22 @@
     </div>
 
     <div class="card" id="result" hidden>
+      <div id="stage">
       <div class="words" id="words" lang="hi"></div>
-      <p class="small center therapistOnly" data-t="flip_hint"></p>
       <div id="sign" role="status" hidden>
         <b id="signHi" lang="hi"></b><span id="signEn" lang="en"></span>
         <p id="signQuestion" lang="hi"></p><p id="signTap"></p>
       </div>
-      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>चलाएँ · Play</button>
-      <p id="playHint" class="small center therapistOnly" hidden></p>
+      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span class="go">चलाएँ · Play</span><span class="halt">■ रोकें · Stop</span></button>
+      </div>
+      <p class="small center therapistOnly" data-t="flip_hint"></p>
       <p id="silent" class="small center" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
       <button id="practised" class="secondary patientOnly"><b lang="hi">✓ मैंने अभ्यास किया</b><span lang="en">I practised</span></button>
       <p id="today" class="patientOnly" role="status"></p>
       <div class="therapistOnly">
-        <div class="row pair">
-          <button id="stop" class="secondary" data-t="stop"></button>
-          <button id="save" class="secondary" data-t="save"></button>
-        </div>
+        <div class="row pair"><button id="save" data-t="save"></button></div>
         <div class="msg good" id="saveMsg" role="status"></div>
-        <button id="tune" class="secondary" data-t="play_tune" hidden></button>
+        <details id="tuneBox"><summary data-t="tune_title"></summary>
         <div class="field"><label for="melody" data-t="melody"></label>
           <select id="melody">
             <option value="stress" data-t="melody_stress"></option>
@@ -89,10 +120,13 @@
             <option value="text" data-t="fade_text"></option>
           </select></div>
         <p class="small" data-t="fade_hint"></p>
+        </details>
         <details id="questionBox">
           <summary data-t="questions_title"></summary>
           <textarea id="questions" rows="3" lang="hi" aria-labelledby="questionHint"></textarea>
           <p class="small" id="questionHint" data-t="questions_hint"></p>
+          <textarea id="wider" rows="2" lang="hi" aria-labelledby="widerHint"></textarea>
+          <p class="small" id="widerHint" data-t="wider_hint"></p>
         </details>
         <details id="splitBox">
           <summary data-t="split_title"></summary>
@@ -105,55 +139,12 @@
       </div>
     </div>
 
-    <div class="card therapistOnly" id="steps">
-      <h2 data-t="steps_title"></h2>
-      <p class="warn" id="stepWarn" data-t="steps_warning" hidden></p>
-      <p id="stepFail" data-t="steps_failed" hidden></p>
-      <div id="levelPick" hidden>
-        <div class="field"><label for="level" data-t="level_pick"></label> <select id="level" lang="en"></select></div>
-        <button id="levelSet" data-t="level_set"></button>
-      </div>
-      <div id="levelNow" hidden>
-        <p><b id="levelName" lang="en"></b></p>
-        <p class="small" id="levelRun"></p>
-        <button id="comfortable" class="secondary" data-t="comfortable" hidden></button>
-        <div id="moveUpBox" hidden>
-          <p id="moveUpText"></p>
-          <button id="moveUp" data-t="move_up"></button>
-        </div>
-        <p id="sessionScore" hidden></p>
-        <button id="sessionStart" data-t="session_start"></button>
-        <button id="sessionEnd" class="secondary" data-t="session_end"></button>
-        <div id="phraseBox" hidden>
-          <p id="phraseText"></p>
-          <div class="row"><button id="phraseBack" class="secondary" data-t="phrase_back"></button><button id="phraseUse"></button></div>
-        </div>
-        <div id="stepNow" hidden>
-          <p class="small" id="stepOf"></p>
-          <h3 id="stepName" lang="en"></h3>
-          <p id="stepWhat" lang="en"></p>
-          <p class="small" id="songNote" data-t="song_note" hidden></p>
-          <p class="small" id="noQuestions" data-t="no_questions" hidden></p>
-          <button id="firstSound" class="secondary" data-t="first_sound" hidden></button>
-          <p class="small" id="scoreHint" data-t="score_hint" hidden></p>
-          <button id="nextTune" data-t="next_tune" hidden></button>
-          <div id="backupBox" hidden>
-            <p id="backupText"></p>
-            <button id="tryAgain"></button>
-          </div>
-          <p id="retryNote" data-t="retry_note" hidden></p>
-          <p id="bonusText" data-t="bonus_text" hidden></p>
-          <div class="row pair" id="scoreBox" hidden>
-            <button id="scoreYes" class="secondary score"></button>
-            <button id="scoreCue" class="secondary score" data-t="correct_cue"></button>
-            <button id="scoreNo" class="secondary score"></button>
-          </div>
-        </div>
-        <button id="levelChange" class="secondary" data-t="level_change"></button>
-      </div>
-      <div class="msg good" id="stepMsg" role="status"></div>
+    <div class="card therapistOnly" id="patientCard" hidden>
+      <button id="toPatient" data-t="to_patient"></button>
+      <p class="small" data-t="patient_hint"></p>
+      <label class="crit"><input type="checkbox" id="showWords"><span data-t="show_words"></span></label>
+      <p class="small" data-t="show_words_hint"></p>
     </div>
-
     <details class="card therapistOnly">
       <summary data-t="sound_title"></summary>
       <div class="ctl"><label for="speed" data-t="speed"></label><output id="speedV"></output>
@@ -161,7 +152,7 @@
       <div class="ctl"><label for="low" data-t="low"></label><output id="lowV"></output>
         <input type="range" id="low" min="130" max="330" step="1" value="220"></div>
       <div class="ctl"><label for="interval" data-t="interval"></label><output id="intervalV"></output>
-        <input type="range" id="interval" min="2" max="5" step="1" value="3"></div>
+        <input type="range" id="interval" min="2" max="8" step="1" value="3"></div>
       <div class="field"><label for="mode" data-t="sound"></label>
         <select id="mode">
           <option value="both" data-t="sound_both"></option>
@@ -170,20 +161,15 @@
         </select></div>
       <div class="field"><label for="tie" data-t="tie"></label>
         <select id="tie"><option value="nonfinal" data-t="tie_nonfinal"></option><option value="leftmost" data-t="tie_left"></option><option value="rightmost" data-t="tie_right"></option></select></div>
-      <div class="field"><label for="pause" data-t="pause"></label> <input type="number" id="pause" min="1" max="30" step="1" inputmode="numeric"></div>
       <label class="crit"><input type="checkbox" id="fw"><span data-t="fw"></span></label>
       <p class="small" id="voiceInfo"></p>
     </details>
 
-    <div class="card therapistOnly" id="patientCard" hidden>
-      <button id="toPatient" data-t="to_patient"></button>
-      <p class="small" data-t="patient_hint"></p>
-    </div>
   </section>
 
   <section class="tab therapistOnly" id="tab-phrases">
     <div class="card">
-      <div class="field"><label for="pack" class="title" data-t="packs_title"></label> <select id="pack"></select></div>
+      <div class="field"><label for="pack" class="title" id="packLabel" data-t="packs_title"></label> <select id="pack"></select></div>
       <ul id="saved"></ul>
       <p class="small" data-t="pack_hint"></p>
       <button id="restorePack" class="secondary" data-t="restore"></button>
@@ -222,6 +208,13 @@
       <p class="small" data-t="how_limits"></p>
     </div>
     <div class="card">
+      <h2 data-t="backup_title"></h2>
+      <p class="small" data-t="backup_hint"></p>
+      <div class="row"><button id="backupSave" data-t="backup_save"></button>
+        <label class="filebtn"><span data-t="backup_load"></span><input type="file" id="backupLoad" accept="application/json,.json"></label></div>
+      <div class="msg" id="backupMsg" role="status"></div>
+    </div>
+    <div class="card">
       <h2 data-t="pin_title"></h2>
       <p class="small" data-t="pin_note"></p>
       <button id="changePin" class="secondary" data-t="pin_change"></button>
@@ -231,6 +224,52 @@
 
   <button id="toTherapist" class="secondary patientOnly">चिकित्सक · Therapist</button>
 </main>
+
+<!-- The session screen. It covers everything else while a session is open, and needs no scrolling. -->
+<section id="run" aria-label="Session">
+  <div id="runBar">
+    <button id="sessionEnd" class="secondary slim" data-t="end"></button>
+    <div><b id="runTitle"></b><span id="sessionScore" class="small"></span></div>
+    <button id="undo" class="secondary slim" data-t="undo"></button>
+  </div>
+  <div id="stepNow">
+    <p class="small" id="stepOf"></p>
+    <h3 id="stepName" lang="en"></h3>
+    <p id="stepWhat"></p>
+    <p id="retryNote" data-t="retry_note" hidden></p>
+    <p class="small" id="songNote" data-t="song_note" hidden></p>
+    <p class="small" id="noQuestions" data-t="no_questions" hidden></p>
+  </div>
+  <div id="runStage"></div>
+  <div id="runFoot">
+    <button id="firstSound" class="secondary" data-t="first_sound" hidden></button>
+    <button id="nextTune" class="score" data-t="next_tune" hidden></button>
+    <button id="tryAgain" class="score" hidden></button>
+    <div id="scoreBox" hidden>
+      <button id="scoreNo" class="secondary score"></button>
+      <button id="scoreCue" class="secondary score" data-t="correct_cue"></button>
+      <button id="scoreYes" class="secondary score"></button>
+    </div>
+  </div>
+  <div id="pauseBox" class="between" hidden>
+    <p class="small" data-t="next_up"></p>
+    <p id="pauseNext" lang="hi"></p>
+    <p id="pauseText" role="status"></p>
+    <button id="nextPhrase" class="score" data-t="next_now"></button>
+    <button id="hold" class="secondary" data-t="hold"></button>
+  </div>
+  <div id="doneBox" class="between" hidden>
+    <p id="doneText" data-t="done_text"></p>
+    <button id="doneEnd" class="score" data-t="session_end"></button>
+  </div>
+</section>
+
+<dialog id="noteBox">
+  <pre id="noteText"></pre>
+  <div class="msg good" id="noteMsg" role="status"></div>
+  <p class="small" data-t="note_private"></p>
+  <div class="row pair"><button id="noteShare" data-t="note_share"></button><button id="notePrint" class="secondary" data-t="note_print"></button><button id="noteClose" class="secondary" data-t="note_close"></button></div>
+</dialog>
 
 <button id="demoExit" aria-label="Close demo">×</button>
 

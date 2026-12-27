@@ -106,5 +106,7 @@ check('sessions at another level do not count', readyToMoveUp(good(10), 'III', r
 check('a different rule', readyToMoveUp(good(5), 'II', { percent: 90, sessionsInARow: 5 }), true);
 check('89.6% shows as 89 and does not count', [percent(s(112, 125)), sessionsInARow([s(112, 125)], 'II', 90)], [89, 0]);
 
+check('the wider question in IV.4 plays its own question', playList(level('IV'), { stepId: 'IV.4', state: 'bonus', points: 2 })[0].text, 'wider');
+
 console.log(`\n${count - bad} of ${count} step checks pass`);
 if (bad) process.exitCode = 1;
