@@ -3,6 +3,7 @@
 // them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
 import { firstTry, firstPlace, stepAt, score, tryAgain, isUnfinished, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
+import { isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace } from './requests.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +72,7 @@ function build({ text, flips = [], fade = 'full', splits = {}, questions = [], w
   const r = phraseToMelody(text, { ...settings(), splits, melodyMode: melody });
   if (!r.ok) {
     $('msg').textContent = ERROR_MESSAGES[r.error][lang];
-    $('result').hidden = $('patientCard').hidden = true; current = null; renderSteps(); return;
+    $('result').hidden = true; current = null; showPatientCard(); renderSteps(); return;
   }
   $('msg').textContent = '';
   const all = r.words.flatMap((w) => w.syllables);
@@ -144,7 +145,7 @@ function render() {
     box.append(wd);
   });
   $('melody').value = current.melody; $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text' || !!stepNow();
-  $('result').hidden = $('patientCard').hidden = false;
+  $('result').hidden = false; showPatientCard();
   keepPhrase(); renderSteps();
 }
 
@@ -459,12 +460,54 @@ function renderSaved() {
       $('msg').textContent = txt('editing');
     };
     const del = make('button', txt('delete'), 'secondary');
-    del.onclick = () => { storePack(id, loadPack(id).filter((_, k) => k !== i)); renderSaved(); renderSteps(); };
+    del.onclick = () => {
+      if (storePack(id, loadPack(id).filter((_, k) => k !== i))) changeHome(id, p.text, null);
+      renderSaved(); renderSteps();
+    };
     const buttons = make('div', '', 'acts'); buttons.append(open, edit, del); // keep the three together
-    li.append(buttons); ul.append(li);
+    li.append(buttons, homeTick(p)); ul.append(li);
   });
   $('restorePack').hidden = id === 'mine' || !changedPacks()[id];
+  showPatientCard();
 }
+
+// ---- the home practice list -----------------------------------------------------------
+// The phrases ticked for this patient's home practice. The rules are in requests.js. The list
+// keeps its own copy of each phrase, so changeHome must be called whenever a pack changes.
+const HOME_KEY = 'remi.home.v1';
+function homeList() { return read(own(HOME_KEY)) || []; }
+
+function homeTick(p) {
+  const label = make('label', '', 'crit'), box = make('input'), msg = make('div', '', 'msg');
+  box.type = 'checkbox'; box.checked = isTicked(homeList(), p.text); msg.setAttribute('role', 'status');
+  box.onchange = () => {
+    const r = box.checked ? tickPhrase(homeList(), p) : { ok: true, list: untickPhrase(homeList(), p.text) };
+    const saved = r.ok && write(own(HOME_KEY), r.list);
+    if (!saved) box.checked = !box.checked;
+    document.querySelectorAll('#saved .msg').forEach((m) => { m.textContent = ''; });
+    msg.textContent = !r.ok ? txt('home_full') : saved ? '' : txt('save_failed');
+    showPatientCard();
+  };
+  label.append(box, make('span', txt('home_tick')));
+  const row = make('div', '', 'home'); row.append(label, msg); return row;
+}
+
+// A phrase in a pack was edited (phrase is the new version) or deleted (phrase is null), so do the
+// same to its copies. Every patient sees the starter packs, so for those look at every patient's
+// list, but leave alone a patient who has the same words in their own saved phrases.
+function changeHome(pack, oldText, phrase) {
+  const now = who;
+  patients.filter((p) => p.id === now || pack !== 'mine').forEach((p) => {
+    who = p.id; // own() and loadPack() now mean this patient
+    const list = homeList();
+    if (who !== now && loadPack('mine').some((x) => x.text === oldText)) return;
+    if (isTicked(list, oldText)) write(own(HOME_KEY), phrase ? updatePhrase(list, oldText, phrase) : untickPhrase(list, oldText));
+  });
+  who = now;
+}
+
+// Home practice can be opened if a phrase is ticked or there is one on screen.
+function showPatientCard() { $('patientCard').hidden = !current && !homeList().length; }
 
 function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
@@ -473,9 +516,11 @@ function savePhrase() {
   let list = loadPack(id);
   let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
   if (at < 0) at = list.findIndex((p) => p.text === text);
+  const oldText = at >= 0 ? list[at].text : text;
   if (at >= 0) { list[at] = phrase; list = list.filter((p, k) => k === at || p.text !== text); } // replace, no duplicates
   else list.unshift(phrase);
   if (!storePack(id, list)) return;
+  changeHome(id, oldText, phrase);
   editing = null; $('msg').textContent = '';
   $('saveMsg').textContent = txt('saved_in', { pack: packName(id) }); renderSaved(); renderSteps();
 }
@@ -485,7 +530,9 @@ $('pack').onchange = () => { editing = null; renderSaved(); };
 $('restorePack').onclick = () => {
   const id = $('pack').value;
   if (!confirm(txt('restore_ask', { pack: packName(id) }))) return;
-  const packs = changedPacks(); delete packs[id]; write(PACK_KEY, packs); renderSaved();
+  const before = loadPack(id), packs = changedPacks(); delete packs[id];
+  if (write(PACK_KEY, packs)) before.forEach((p) => changeHome(id, p.text, STARTER[id].includes(p.text) ? { text: p.text, flips: [] } : null));
+  renderSaved();
 };
 
 // ---- patients on this device ---------------------------------------------------------
@@ -517,7 +564,7 @@ $('patientAdd').onclick = () => {
 $('patientDelete').onclick = () => {
   const p = patients.find((x) => x.id === who);
   if (!confirm(txt('patient_delete_ask', { code: p.code }))) return;
-  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY].forEach((k) => localStorage.removeItem(own(k)));
+  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY, HOME_KEY].forEach((k) => localStorage.removeItem(own(k)));
   if (who === '1') { storePack('mine', []); localStorage.removeItem('remi.progress.v1'); }
   patients = patients.filter((x) => x.id !== who); write(PATIENTS_KEY, patients); switchPatient(patients[0].id);
 };
@@ -900,15 +947,38 @@ function setPin(then) {
 }
 
 function showPatient() { go('phrases'); document.body.classList.add('patient'); showToday(); }
+// Which phrase of the home practice list is on screen? null if nothing is ticked: then the patient
+// view shows the one phrase the therapist had open.
+let homeAt = null;
 function openPatient() {
-  stop();
-  // Remember the phrase, flipped notes and settings, so a reload stays in the patient view.
-  write(VIEW_KEY, { ...phraseOnScreen(), settings: settings(), mode: $('mode').value });
+  stop(); editing = null;
+  if (homeList().length) openHome(0); else { homeAt = null; rememberView(); }
   showPatient();
 }
+// Remember the phrase, flipped notes, settings and place in the list, so a reload stays in the patient view.
+function rememberView() {
+  write(VIEW_KEY, { ...phraseOnScreen(), settings: settings(), mode: $('mode').value, at: homeAt });
+  showArrows();
+}
+function openHome(at) {
+  const p = homeList()[at];
+  homeAt = at; $('phrase').value = p.text; build(p); rememberView();
+}
+// One phrase needs no arrows, so the screen stays as simple as it can be.
+function showArrows() {
+  const several = homeAt !== null && homeList().length > 1;
+  $('homeBack').hidden = $('homeNext').hidden = !several;
+  document.body.classList.toggle('several', several);
+}
+// Back and Next: bring up another ticked phrase and play its tune once.
+function moveHome(by) { openHome(movePlace(homeAt, by, homeList().length)); playTune(); }
+$('homeBack').onclick = () => moveHome(-1);
+$('homeNext').onclick = () => moveHome(1);
+
 $('toPatient').onclick = () => {
-  $('viewMsg').textContent = current ? '' : txt('need_phrase');
-  if (!current) return;
+  const ready = current || homeList().length;
+  $('viewMsg').textContent = ready ? '' : txt('need_phrase');
+  if (!ready) return;
   if (pin) openPatient(); else setPin(openPatient);
 };
 $('showWords').checked = read(WORDS_KEY) === true; // off: the chapter says not to add written words
@@ -918,7 +988,7 @@ applyWords();
 $('changePin').onclick = () => setPin(() => { $('viewMsg').textContent = txt('pin_saved'); });
 $('toTherapist').onclick = () => askPin(txt('pin_title'), (typed) => {
   if (typed !== pin) return txt('pin_wrong');
-  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient'); return '';
+  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient', 'several'); return '';
 });
 
 // After a reload, go back to the patient view if that is where we were.
@@ -929,7 +999,10 @@ function restoreView() {
   $('interval').value = v.settings.intervalSemitones; $('tie').value = v.settings.tieRule;
   $('fw').checked = v.settings.functionWordsLow; $('mode').value = v.mode;
   if (!$('mode').value) $('mode').value = 'both'; // a sound option that no longer exists
-  updateLabels(); $('phrase').value = v.text; build(v);
+  updateLabels();
+  // Views saved before v1.4 have no place in a list, only a phrase.
+  const at = Number.isInteger(v.at) ? homeList().findIndex((p) => p.text === v.text) : -1;
+  if (at >= 0) openHome(at); else { homeAt = null; $('phrase').value = v.text; build(v); showArrows(); }
   if (current) showPatient();
 }
 

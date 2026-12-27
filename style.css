@@ -79,8 +79,13 @@ main[data-tab=practice] #tab-practice, main[data-tab=phrases] #tab-phrases, main
 .syl.now { color:#fff; } .syl.now.H { background:var(--high); } .syl.now.L { background:var(--low); }
 .syl.now .tr, .syl.now .note, .syl.now .mark { color:#fff; } .syl.now .hand { opacity:1; filter:none; transform:scale(1.3); }
 #howWords .syl { cursor:default; } #howWords .hand { display:none; }
-#play { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:64px; font-size:1.3rem; font-weight:700; margin-top:8px; }
+#play { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:64px; font-size:1.3rem; font-weight:700; }
 #play svg { width:26px; height:26px; fill:currentColor; }
+#playRow { display:flex; gap:8px; margin-top:8px; } body.demo #playRow { margin-top:0; }
+#homeBack, #homeNext { flex:none; width:72px; min-height:96px; padding:4px; }
+#homeBack span, #homeNext span { display:block; font-size:1rem; line-height:1.3; }
+#homeBack svg, #homeNext svg { display:block; width:36px; height:36px; margin:0 auto; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+body.several #play { padding:8px 6px; font-size:1.4rem; line-height:1.3; min-width:0; }
 #toPatient { width:100%; }
 /* The sign shown while a step plays: Listen, Together, Wait, Your turn */
 #sign { text-align:center; border:2px solid var(--low); border-radius:14px; padding:10px 12px; margin:10px 0; line-height:1.35; }
@@ -95,6 +100,7 @@ ul { list-style:none; padding:0; margin:8px 0; }
 #saved li { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
 #saved li span { font-size:1.3rem; } #saved .acts { display:flex; gap:6px; margin-left:auto; }
 #saved li button { min-height:44px; padding:6px 12px; font-size:.95rem; }
+#saved .home { width:100%; } #saved .home span { font-size:1rem; } #saved .home .msg { margin:0; }
 #how ol { padding-left:1.4em; margin:8px 0 14px; } #how li { margin:8px 0; } #how li::marker { font-weight:700; color:var(--high); }
 
 /* Sessions. Correct and Not correct look the same, so neither is the easier tap. */
@@ -190,5 +196,14 @@ body.demo #play { width:auto; min-width:min(80vw,420px); margin:0 auto; min-heig
   body.running #run { gap:6px; padding-top:6px; padding-bottom:8px; }
   #run #stepOf { display:none; } #run #stepNow h3 { font-size:1.1rem; } #run #stepNow p { font-size:.92rem; line-height:1.35; }
   #run .syl { padding:3px; min-width:44px; } #run .syl.H { margin-bottom:10px; } #run .syl.L { margin-top:10px; } #run .syl .dev { font-size:1.35rem; line-height:1.3; }
-  #run #play { min-height:54px; margin-top:4px; } #run button.score { min-height:58px; font-size:1.05rem; } #runFoot { gap:6px; } #run #sign b { font-size:1.1rem; } #run #signEn { font-size:1rem; }
+  #run #play { min-height:54px; } #run #playRow { margin-top:4px; } #run button.score { min-height:58px; font-size:1.05rem; } #runFoot { gap:6px; } #run #sign b { font-size:1.1rem; } #run #signEn { font-size:1rem; }
+}
+/* Home practice with several phrases on short phones: tighter, so Back, Play and Next stay in place without scrolling */
+@media (max-height:720px) {
+  body.several main { padding:8px 12px; } body.several header { margin-bottom:8px; } body.several header img { width:32px; height:32px; }
+  body.several .card { padding:10px; margin-bottom:8px; } body.several .words { gap:4px 10px; margin:0 0 6px; }
+  body.several .syl { padding:4px; } body.several .syl.H { margin-bottom:14px; } body.several .syl.L { margin-top:14px; }
+  body.several .syl .dev { font-size:1.8rem; line-height:1.35; } body.several .syl .mark { font-size:.9rem; line-height:1.3; } body.several .syl .hand { font-size:1.2rem; line-height:1.3; }
+  body.patient.several.noWords .syl { min-height:72px; } body.patient.several #silent { font-size:.9rem; }
+  body.several #practised { margin-top:8px; } body.several #today { font-size:1rem; margin-top:6px; }
 }

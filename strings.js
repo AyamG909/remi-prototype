@@ -21,7 +21,9 @@ export const TEXT = {
   split_hint: ['Put a hyphen between syllables, for example कर-व-टें. Remove all hyphens to go back to the automatic split. Press Save to keep it with this phrase.', 'अक्षरों के बीच हाइफ़न लगाएँ, जैसे कर-व-टें। अपने-आप होने वाले बँटवारे पर लौटने के लिए सारे हाइफ़न हटाएँ। इस वाक्य के साथ रखने के लिए सहेजें दबाएँ।'],
   split_use: ['Use this split', 'यह बँटवारा लगाएँ'],
   to_patient: ['Open home practice', 'घर का अभ्यास खोलें'],
-  patient_hint: ['Shows only this phrase, Play and "I practised". Your PIN brings you back.', 'इसमें केवल यह वाक्य, चलाने का बटन और "मैंने अभ्यास किया" दिखता है। वापस आने के लिए पिन डालें।'],
+  patient_hint: ['Opens the phrases ticked "Home practice", or this phrase if none is ticked. The patient sees only Play and "I practised". Your PIN brings you back.', 'इसमें वे वाक्य खुलते हैं जिन पर "घर का अभ्यास" का निशान है। कोई निशान न हो, तो यही वाक्य खुलता है। मरीज़ को केवल चलाने का बटन और "मैंने अभ्यास किया" दिखता है। वापस आने के लिए पिन डालें।'],
+  home_tick: ['Home practice', 'घर का अभ्यास'],
+  home_full: ['Home practice is full. Untick one first.', 'घर के अभ्यास की सूची भर गई है। पहले किसी एक का निशान हटाएँ।'],
   need_phrase: ['Convert a phrase first.', 'पहले कोई वाक्य बदलें।'],
   save_failed: ['Could not save on this device.', 'इस डिवाइस पर सहेजा नहीं जा सका।'],
 

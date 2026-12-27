@@ -97,7 +97,11 @@
         <b id="signHi" lang="hi"></b><span id="signEn" lang="en"></span>
         <p id="signQuestion" lang="hi"></p><p id="signTap"></p>
       </div>
-      <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span class="go">चलाएँ · Play</span><span class="halt">■ रोकें · Stop</span></button>
+      <div id="playRow">
+        <button id="homeBack" class="secondary patientOnly" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span lang="hi">पीछे</span><span lang="en">Back</span></button>
+        <button id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span class="go">चलाएँ · Play</span><span class="halt">■ रोकें · Stop</span></button>
+        <button id="homeNext" class="secondary patientOnly" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span lang="hi">आगे</span><span lang="en">Next</span></button>
+      </div>
       </div>
       <p class="small center therapistOnly" data-t="flip_hint"></p>
       <p id="silent" class="small center" hidden>बिना आवाज़ · No sound at this level. Play moves the tap marks only.</p>
