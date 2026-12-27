@@ -116,7 +116,7 @@ function tile(s, note) {
   const el = document.createElement('div');
   el.className = 'syl ' + s.pitch;
   el.innerHTML = `<div class="dev">${s.text}</div><div class="tr">${s.translit}</div>` +
-    `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${note}</div><div class="hand">✋</div>`;
+    `<div class="mark">${s.pitch === 'H' ? 'H ↑' : 'L ↓'}</div><div class="note">${note}</div><div class="hand"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#tapHand"/></svg></div>`;
   return el;
 }
 
@@ -144,6 +144,7 @@ function render() {
     });
     box.append(wd);
   });
+  document.body.classList.toggle('longPhrase', timeline.length > 8); // smaller tiles, so home practice still fits a small phone
   $('melody').value = current.melody; $('fade').value = current.fade; $('silent').hidden = current.fade !== 'text' || !!stepNow();
   $('result').hidden = false; showPatientCard();
   keepPhrase(); renderSteps();
@@ -946,7 +947,7 @@ function setPin(then) {
   });
 }
 
-function showPatient() { go('phrases'); document.body.classList.add('patient'); showToday(); }
+function showPatient() { applyWords(); showWordsToggle(); go('phrases'); document.body.classList.add('patient'); showToday(); }
 // Which phrase of the home practice list is on screen? null if nothing is ticked: then the patient
 // view shows the one phrase the therapist had open.
 let homeAt = null;
@@ -985,10 +986,14 @@ $('showWords').checked = read(WORDS_KEY) === true; // off: the chapter says not 
 function applyWords() { document.body.classList.toggle('noWords', !$('showWords').checked); }
 $('showWords').onchange = () => { write(WORDS_KEY, $('showWords').checked); applyWords(); };
 applyWords();
+// Words for family: shows the syllables for whoever is helping. It goes back to the therapist's
+// choice each time home practice opens, because the chapter says written words distract the patient.
+function showWordsToggle() { $('wordsToggle').setAttribute('aria-pressed', !document.body.classList.contains('noWords')); }
+$('wordsToggle').onclick = () => { document.body.classList.toggle('noWords'); showWordsToggle(); };
 $('changePin').onclick = () => setPin(() => { $('viewMsg').textContent = txt('pin_saved'); });
 $('toTherapist').onclick = () => askPin(txt('pin_title'), (typed) => {
   if (typed !== pin) return txt('pin_wrong');
-  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient', 'several'); return '';
+  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient', 'several'); applyWords(); return '';
 });
 
 // After a reload, go back to the patient view if that is where we were.

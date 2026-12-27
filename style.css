@@ -75,9 +75,9 @@ main[data-tab=practice] #tab-practice, main[data-tab=phrases] #tab-phrases, main
 .syl .dev { font-size:2.1rem; line-height:1.45; }
 .syl .tr, .syl .note { font-size:.85rem; color:var(--muted); line-height:1.35; }
 .syl .mark { font-weight:700; } .syl.H .mark { color:var(--high); } .syl.L .mark { color:var(--low); }
-.syl .hand { font-size:1.3rem; line-height:1.5; opacity:.3; filter:grayscale(1); }
+.syl .hand { font-size:1.3rem; line-height:1.5; }
 .syl.now { color:#fff; } .syl.now.H { background:var(--high); } .syl.now.L { background:var(--low); }
-.syl.now .tr, .syl.now .note, .syl.now .mark { color:#fff; } .syl.now .hand { opacity:1; filter:none; transform:scale(1.3); }
+.syl.now .tr, .syl.now .note, .syl.now .mark { color:#fff; }
 #howWords .syl { cursor:default; } #howWords .hand { display:none; }
 #play { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:64px; font-size:1.3rem; font-weight:700; }
 #play svg { width:26px; height:26px; fill:currentColor; }
@@ -202,12 +202,35 @@ body.demo #play { width:auto; min-width:min(80vw,420px); margin:0 auto; min-heig
   #run .syl { padding:3px; min-width:44px; } #run .syl.H { margin-bottom:10px; } #run .syl.L { margin-top:10px; } #run .syl .dev { font-size:1.35rem; line-height:1.3; }
   #run #play { min-height:54px; } #run #playRow { margin-top:4px; } #run button.score { min-height:58px; font-size:1.05rem; } #runFoot { gap:6px; } #run #sign b { font-size:1.1rem; } #run #signEn { font-size:1rem; }
 }
-/* Home practice with several phrases on short phones: tighter, so Back, Play and Next stay in place without scrolling */
-@media (max-height:720px) {
-  body.several main { padding:8px 12px; } body.several header { margin-bottom:8px; } body.several header img { width:32px; height:32px; }
-  body.several .card { padding:10px; margin-bottom:8px; } body.several .words { gap:4px 10px; margin:0 0 6px; }
-  body.several .syl { padding:4px; } body.several .syl.H { margin-bottom:14px; } body.several .syl.L { margin-top:14px; }
-  body.several .syl .dev { font-size:1.8rem; line-height:1.35; } body.several .syl .mark { font-size:.9rem; line-height:1.3; } body.several .syl .hand { font-size:1.2rem; line-height:1.3; }
-  body.patient.several.noWords .syl { min-height:72px; } body.patient.several #silent { font-size:.9rem; }
-  body.several #practised { margin-top:8px; } body.several #today { font-size:1rem; margin-top:6px; }
+/* Home practice on phones: tighter, so everything stays in place without scrolling, with one phrase or several */
+@media (max-height:880px) {
+  body.patient main { padding:8px 12px; } body.patient header { margin-bottom:8px; } body.patient header img { width:32px; height:32px; }
+  body.patient .card { padding:10px; margin-bottom:8px; } body.patient .words { gap:4px 10px; margin:0 0 6px; }
+  body.patient .syl { padding:4px; } body.patient .syl.H { margin-bottom:14px; } body.patient .syl.L { margin-top:14px; }
+  body.patient .syl .dev { font-size:1.8rem; line-height:1.35; } body.patient .syl .mark { font-size:.9rem; line-height:1.3; } body.patient .syl .hand { font-size:1.2rem; line-height:1.3; }
+  body.patient.noWords .syl { min-height:72px; } body.patient #silent { font-size:.9rem; }
+  body.patient #practised { margin-top:8px; } body.patient #today { font-size:1rem; margin-top:6px; }
+  body.patient #silent { font-size:.8rem; line-height:1.25; margin:3px 0; } body.patient #tapLine { margin:3px 0; } body.patient #today { margin-top:3px; line-height:1.25; }
 }
+
+/* The tap mark: a left hand in the tile's colour. It lights up, dips and shows tap lines on its syllable. */
+.syl .hand svg { width:1.5em; height:1.5em; display:block; margin:0 auto; opacity:.45; }
+.syl.H .hand { color:var(--high); } .syl.L .hand { color:var(--low); }
+#tapHand .nail { fill:var(--nail,#fff); } .syl.now.H .hand { --nail:var(--high); } .syl.now.L .hand { --nail:var(--low); } .hand { --taps:0; } #tapHand .taps { opacity:var(--taps); }
+.syl.now .hand { color:#fff; --taps:1; } .syl.now .hand svg { opacity:1; animation:tap .28s ease-out; }
+@keyframes tap { 0% { transform:translateY(-7px) scale(1.12); } 55% { transform:translateY(3px) scale(.96); } 100% { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .syl.now .hand svg { animation:none; } }
+
+/* Home practice: two rows of two buttons, so everything fits a small phone without scrolling */
+#tapLine { text-align:center; margin:6px 0 8px; font-size:.95rem; line-height:1.3; } .noTap #tapLine { display:none; }
+body.patient #patientRow, body.patient #patientFoot { display:flex; gap:8px; margin-top:8px; }
+#patientRow button, #patientFoot button { flex:1; width:auto; min-width:0; margin:0; min-height:64px; padding:6px; font-size:1rem; }
+#patientRow b, #patientRow span, #patientFoot b, #patientFoot span { display:block; line-height:1.3; } #patientRow span, #patientFoot span { font-size:.9rem; }
+#patientFoot button { min-height:48px; font-size:.9rem; }
+#askOpen[hidden] { display:none; }
+body.patient #patientRow #practised { margin:0; }
+/* More than 8 syllables: smaller tiles */
+body.patient.longPhrase .words { gap:4px 6px; } body.patient.longPhrase .syl { min-width:50px; padding:3px; }
+body.patient.longPhrase .syl.H { margin-bottom:10px; } body.patient.longPhrase .syl.L { margin-top:10px; }
+body.patient.longPhrase .syl .dev { font-size:1.45rem; line-height:1.3; } body.patient.longPhrase .syl .mark { font-size:.8rem; line-height:1.2; }
+body.patient.longPhrase .syl .hand { font-size:1rem; } body.patient.noWords.longPhrase .syl { min-height:58px; } body.patient.noWords.longPhrase .syl .hand { font-size:1.7rem; }
