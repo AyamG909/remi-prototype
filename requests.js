@@ -1,7 +1,7 @@
-// The rules for the home practice list. Pure functions: no screen, no sound, no saving.
+// The rules for the home practice list and for phrases a patient asks for. Pure functions: no screen, no sound, no saving.
 // Test them with: node test-requests.mjs
 //
-// This list is our own design, not part of MIT. The therapist ticks the phrases, and the patient
+// Both are our own design, not part of MIT. The therapist ticks the phrases, and the patient
 // can move between them. A list holds whole phrases, in the same shape as a pack (see app.js).
 // Two phrases with the same text count as the same phrase.
 
@@ -34,3 +34,26 @@ export const HOME_DAYS = 7;
 export function isTimeToChange(changed, today) {
   return !!changed && (Date.parse(today) - Date.parse(changed)) / 86400000 >= HOME_DAYS;
 }
+
+// ---- phrases a patient asks for ----
+// A request is { id, text, asked, status }. asked is a date. status is 'waiting', or 'later' after
+// the therapist taps Not yet. Approved and deleted requests are removed from the list.
+export const ASK_LIMIT = 10; // how many can wait at once: our own guess
+
+// The same words typed a little differently (spaces, a full stop) are the same phrase.
+export function tidyText(text) {
+  return text.normalize('NFC').replace(/[\u0964\u0965.,;:!?\u200B-\u200D\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+export function hasText(texts, text) { return texts.some((t) => tidyText(t) === tidyText(text)); }
+
+// Add a request. approved is the text of every phrase the therapist has already approved.
+// Gives back { result, list }. result is 'added', 'known' (approved or asked for already) or 'full'.
+export function addAsk(list, text, asked, approved) {
+  if (hasText([...approved, ...list.map((a) => a.text)], text)) return { result: 'known', list };
+  if (waitingAsks(list).length >= ASK_LIMIT) return { result: 'full', list };
+  const id = Math.max(0, ...list.map((a) => a.id)) + 1;
+  return { result: 'added', list: [...list, { id, text: tidyText(text), asked, status: 'waiting' }] };
+}
+export function waitingAsks(list) { return list.filter((a) => a.status === 'waiting'); }
+export function notYet(list, id) { return list.map((a) => (a.id === id ? { ...a, status: 'later' } : a)); }
+export function removeAsk(list, id) { return list.filter((a) => a.id !== id); }

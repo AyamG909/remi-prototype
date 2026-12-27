@@ -63,6 +63,7 @@
       <button id="sessionStart" class="big"></button>
       <div class="msg good" id="stepMsg" role="status"></div>
       <p id="stepFail" data-t="steps_failed" hidden></p>
+      <button id="asksOpen" class="secondary" hidden></button>
       <p id="homeOld" data-t="home_old" hidden></p>
       <p class="small" id="levelRun"></p>
       <button id="comfortable" class="secondary" data-t="comfortable" hidden></button>
@@ -82,6 +83,13 @@
   </section>
 
   <section class="tab" id="tab-tune">
+    <div class="card therapistOnly" id="askCard" hidden>
+      <h2 data-t="asks_title"></h2>
+      <div class="msg good" id="askMsg" role="status"></div>
+      <ul id="askList" class="phraseList"></ul>
+      <h3 id="laterTitle" data-t="asks_later" hidden></h3>
+      <ul id="laterList" class="phraseList"></ul>
+    </div>
     <div class="card therapistOnly" id="entry">
       <label for="phrase" class="title" data-t="phrase_label"></label>
       <textarea id="phrase" rows="2" lang="hi" placeholder="मुझे पानी चाहिए"></textarea>
@@ -111,7 +119,7 @@
       <p id="tapLine" class="patientOnly"><span lang="hi">बाएँ हाथ से थपकी दीजिए</span> · <span lang="en">Tap with the left hand</span></p>
       <div id="patientRow" class="patientOnly">
         <button id="practised" class="secondary"><b lang="hi">✓ मैंने अभ्यास किया</b><span lang="en">I practised</span></button>
-        <button id="askOpen" class="secondary" hidden><b lang="hi">मुझे कुछ और कहना है</b><span lang="en">Something else</span></button>
+        <button id="askOpen" class="secondary"><b lang="hi">मुझे कुछ और कहना है</b><span lang="en">Something else</span></button>
       </div>
       <p id="today" class="patientOnly" role="status"></p>
       <div class="therapistOnly">
@@ -183,7 +191,7 @@
   <section class="tab therapistOnly" id="tab-phrases">
     <div class="card">
       <div class="field"><label for="pack" class="title" id="packLabel" data-t="packs_title"></label> <select id="pack"></select></div>
-      <ul id="saved"></ul>
+      <ul id="saved" class="phraseList"></ul>
       <p class="small" data-t="pack_hint"></p>
       <button id="restorePack" class="secondary" data-t="restore"></button>
     </div>
@@ -277,6 +285,44 @@
   <div id="doneBox" class="between" hidden>
     <p id="doneText" data-t="done_text"></p>
     <button id="doneEnd" class="score" data-t="session_end"></button>
+  </div>
+</section>
+
+<!-- The patient asks for a phrase. It covers home practice while it is open. -->
+<section id="ask" aria-labelledby="askTitle">
+  <button id="askBack" class="secondary"><b lang="hi">‹ अभ्यास पर लौटें</b><span lang="en">Back to practice</span></button>
+  <h2 id="askTitle"><span lang="hi">मुझे कुछ और कहना है</span><small lang="en">I want to say something else</small></h2>
+  <div class="part" id="askStart">
+    <button id="askTypeOpen" class="tall"><b lang="hi">वाक्य लिखें</b><span lang="en">Type a phrase</span></button>
+    <button id="askTopicsOpen" class="tall"><b lang="hi">सुनकर चुनें</b><span lang="en">Listen and choose</span></button>
+  </div>
+  <div class="part" id="askType" hidden>
+    <textarea id="askText" rows="3" lang="hi" aria-labelledby="askTitle" aria-describedby="askNote"></textarea>
+    <div class="msg" id="askError" role="alert"></div>
+    <button id="askSend" class="tall"><b lang="hi">भेजें</b><span lang="en">Ask my therapist</span></button>
+    <p id="askNote"><span lang="hi">नाम या फ़ोन नंबर न लिखें</span> · <span lang="en">Do not type names or phone numbers.</span></p>
+  </div>
+  <div class="part" id="askTopics" hidden>
+    <button data-pack="family" class="tall"><b lang="hi">परिवार</b><span lang="en">Family</span></button>
+    <button data-pack="needs" class="tall"><b lang="hi">ज़रूरतें</b><span lang="en">Needs</span></button>
+    <button data-pack="greetings" class="tall"><b lang="hi">अभिवादन</b><span lang="en">Greetings</span></button>
+  </div>
+  <div class="part" id="askHear" hidden>
+    <p id="askWords" lang="hi"></p>
+    <button id="askHearAgain" class="tall"><b lang="hi">सुनिए</b><span lang="en">Hear</span></button>
+    <div class="two">
+      <button id="askPrev" class="secondary tall"><b lang="hi">पीछे</b><span lang="en">Back</span></button>
+      <button id="askNext" class="secondary tall"><b lang="hi">आगे</b><span lang="en">Next</span></button>
+    </div>
+    <button id="askThis" class="tall"><b lang="hi">मुझे यह कहना है</b><span lang="en">I want to say this</span></button>
+    <button id="askTopicChange" class="secondary"><b lang="hi">विषय बदलें</b><span lang="en">Change topic</span></button>
+  </div>
+  <div class="part" id="askDone" role="status" hidden>
+    <p data-result="added" hidden><b lang="hi">आपके चिकित्सक को दिखाएँगे</b><span lang="en">Your therapist will see this</span></p>
+    <p data-result="known" hidden><b lang="hi">यह वाक्य आपके चिकित्सक के पास पहले से है</b><span lang="en">Your therapist already has this phrase</span></p>
+    <p data-result="full" hidden><b lang="hi">आपके चिकित्सक पहले इन्हें देखेंगे</b><span lang="en">Your therapist will look at these first.</span></p>
+    <p data-result="failed" hidden><b lang="hi">इस डिवाइस पर सहेजा नहीं जा सका।</b><span lang="en">Could not save on this device.</span></p>
+    <button id="askFinish" class="tall"><b lang="hi">अभ्यास पर लौटें</b><span lang="en">Back to practice</span></button>
   </div>
 </section>
 

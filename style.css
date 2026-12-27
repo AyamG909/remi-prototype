@@ -101,9 +101,10 @@ body.demo #sign { max-width:620px; margin:0 auto 3vh; }
 
 /* Phrase lists */
 ul { list-style:none; padding:0; margin:8px 0; }
-#saved li { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
-#saved li span { font-size:1.3rem; } #saved .acts { display:flex; gap:6px; margin-left:auto; }
-#saved li button { min-height:44px; padding:6px 12px; font-size:.95rem; }
+#askCard h3 { margin-top:16px; } #asksOpen { width:100%; margin-top:10px; font-weight:700; }
+.phraseList li { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+#saved li > span, .phraseList li > span { font-size:1.3rem; } .phraseList .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-left:auto; }
+#saved .acts { flex-wrap:nowrap; } .phraseList li button { min-height:44px; padding:6px 12px; font-size:.95rem; }
 #saved .home { width:100%; } #saved .home span { font-size:1rem; } #saved .home .msg { margin:0; }
 #how ol { padding-left:1.4em; margin:8px 0 14px; } #how li { margin:8px 0; } #how li::marker { font-weight:700; color:var(--high); }
 
@@ -234,3 +235,19 @@ body.patient.longPhrase .words { gap:4px 6px; } body.patient.longPhrase .syl { m
 body.patient.longPhrase .syl.H { margin-bottom:10px; } body.patient.longPhrase .syl.L { margin-top:10px; }
 body.patient.longPhrase .syl .dev { font-size:1.45rem; line-height:1.3; } body.patient.longPhrase .syl .mark { font-size:.8rem; line-height:1.2; }
 body.patient.longPhrase .syl .hand { font-size:1rem; } body.patient.noWords.longPhrase .syl { min-height:58px; } body.patient.noWords.longPhrase .syl .hand { font-size:1.7rem; }
+
+/* The patient asks for a phrase: a full screen of large buttons */
+#ask { display:none; }
+body.patient.asking main { display:none; }
+body.patient.asking #ask { display:flex; flex-direction:column; gap:10px; min-height:100vh; min-height:100dvh; max-width:560px; margin:0 auto;
+  padding:calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); }
+#ask button { min-height:64px; padding:6px 12px; } #ask b, #ask button span { display:block; line-height:1.3; }
+#askBack { align-self:flex-start; font-size:1rem; }
+#askTitle { text-align:center; font-size:1.4rem; line-height:1.3; margin:0; } #askTitle span, #askTitle small { display:block; } #askTitle small { font-size:1rem; font-weight:400; color:var(--muted); }
+#ask [hidden] { display:none !important; }
+#ask .part { flex:1; display:flex; flex-direction:column; justify-content:center; gap:12px; }
+#ask .tall { min-height:96px; font-size:1.1rem; } #ask .tall b { font-size:1.4rem; } #ask #askStart .tall { min-height:120px; }
+#ask #askHear .tall { min-height:84px; } #ask .two { display:flex; gap:12px; } #ask .two button { flex:1; }
+#askText { font-size:1.6rem; } #askNote { text-align:center; margin:0; } #ask .msg { margin:0; }
+#askWords { text-align:center; font-size:2rem; font-weight:700; line-height:1.35; margin:0; } #askWords:empty { display:none; }
+#askDone p { text-align:center; margin:0 0 12px; } #askDone p b { font-size:1.7rem; } #askDone p span { font-size:1.15rem; }

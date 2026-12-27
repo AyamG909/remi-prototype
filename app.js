@@ -3,7 +3,8 @@
 // them are in practice.js.
 import { phraseToMelody, readSplit, buildTimeline, noteName, ERROR_MESSAGES, EXCEPTIONS } from './engine.js';
 import { firstTry, firstPlace, stepAt, score, tryAgain, isUnfinished, playList, percent, sessionsInARow, readyToMoveUp } from './practice.js';
-import { isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange } from './requests.js';
+import { isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange,
+  addAsk, waitingAsks, notYet, removeAsk, hasText } from './requests.js';
 import { TEXT } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +49,7 @@ function updateLabels() {
 // A new phrase starts at the full melody. Rewording a phrase from a pack keeps everything else
 // the therapist set for it, except the flipped notes.
 function convert() {
-  build({ ...(editing !== null && current ? phraseOnScreen() : {}), text: $('phrase').value, flips: [] });
+  build({ ...((editing !== null || changing !== null) && current ? phraseOnScreen() : {}), text: $('phrase').value, flips: [] });
 }
 
 // Bring the tune into view; on a phone it can start below the edge of the screen.
@@ -439,6 +440,7 @@ function storePack(id, list) {
 }
 
 let editing = null; // the text of the phrase being edited, if any
+let changing = null; // the id of the request being changed before it is approved, if any
 function openPhrase(p) { $('phrase').value = p.text; build(p); go('phrases'); }
 
 function renderSaved() {
@@ -454,10 +456,10 @@ function renderSaved() {
     if (p.fade === 'text') tags.push(txt('tag_fade', { n: 3 }));
     if (tags.length) li.append(make('small', tags.join(', '), 'small'));
     const open = make('button', txt('open'));
-    open.onclick = () => { editing = null; openPhrase(p); showResult(); };
+    open.onclick = () => { editing = changing = null; openPhrase(p); showResult(); };
     const edit = make('button', txt('edit'), 'secondary');
     edit.onclick = () => {
-      openPhrase(p); editing = p.text; $('phrase').focus();
+      openPhrase(p); editing = p.text; changing = null; $('phrase').focus();
       $('msg').textContent = txt('editing');
     };
     const del = make('button', txt('delete'), 'secondary');
@@ -469,7 +471,7 @@ function renderSaved() {
     li.append(buttons, homeTick(p)); ul.append(li);
   });
   $('restorePack').hidden = id === 'mine' || !changedPacks()[id];
-  showPatientCard();
+  showPatientCard(); renderAsks();
 }
 
 // ---- the home practice list -----------------------------------------------------------
@@ -501,6 +503,7 @@ function homeTick(p) {
     if (!saved) box.checked = !box.checked;
     document.querySelectorAll('#saved .msg').forEach((m) => { m.textContent = ''; });
     msg.textContent = !r.ok ? txt('home_full') : saved ? '' : txt('save_failed');
+    if (saved && box.checked) closeAsk(p.text); // ticking a phrase approves it
     showPatientCard();
   };
   label.append(box, make('span', txt('home_tick')));
@@ -530,6 +533,7 @@ function showPatientCard() {
 function savePhrase() {
   if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
   if (!current) return;                                          // not a phrase we can use: convert() has said why
+  if (changing !== null) { saveChanged(); return; }
   const id = $('pack').value, phrase = phraseOnScreen(), text = phrase.text;
   let list = loadPack(id);
   let at = editing === null ? -1 : list.findIndex((p) => p.text === editing);
@@ -539,12 +543,13 @@ function savePhrase() {
   else list.unshift(phrase);
   if (!storePack(id, list)) return;
   changeHome(id, oldText, phrase);
+  if (id === 'mine') closeAsk(text); // the therapist has saved it for this patient, so it is approved
   editing = null; $('msg').textContent = '';
   $('saveMsg').textContent = txt('saved_in', { pack: packName(id) }); renderSaved(); renderSteps();
 }
 
 PACKS.forEach((id) => { const o = make('option'); o.value = id; o.dataset.t = 'pack_' + id; $('pack').append(o); $('set').append(o.cloneNode(true)); });
-$('pack').onchange = () => { editing = null; renderSaved(); };
+$('pack').onchange = () => { editing = changing = null; renderSaved(); };
 $('restorePack').onclick = () => {
   const id = $('pack').value;
   if (!confirm(txt('restore_ask', { pack: packName(id) }))) return;
@@ -552,6 +557,77 @@ $('restorePack').onclick = () => {
   if (write(PACK_KEY, packs)) before.forEach((p) => changeHome(id, p.text, STARTER[id].includes(p.text) ? { text: p.text, flips: [] } : null));
   renderSaved();
 };
+
+// ---- phrases the patient asks for: the therapist's side --------------------------------
+// Requests wait here, on this device, until the therapist decides. Until then a phrase is not
+// practised anywhere. The rules are in requests.js.
+const ASKS_KEY = 'remi.asks.v1';
+function asks() { return read(own(ASKS_KEY)) || []; }
+function storeAsks(list) { return write(own(ASKS_KEY), list); }
+// Is this phrase waiting for approval, or put off until later?
+function isAsked(text) { return hasText(asks().map((a) => a.text), text); }
+// The therapist approved these words some other way, by saving or ticking them.
+function closeAsk(text) {
+  if (!isAsked(text)) return;
+  storeAsks(asks().filter((a) => !hasText([a.text], text))); renderAsks();
+}
+// The phrase to approve. If a pack already has these words, use the notes set there.
+function askedPhrase(a) { return PACKS.flatMap(loadPack).find((p) => hasText([p.text], a.text)) || { text: a.text, flips: [] }; }
+
+function renderAsks() {
+  const list = asks(), waiting = waitingAsks(list), later = list.filter((a) => a.status === 'later');
+  $('asksOpen').hidden = !waiting.length; $('asksOpen').textContent = txt('asks_waiting', { n: waiting.length });
+  $('askList').replaceChildren(...waiting.map(askRow));
+  $('laterList').replaceChildren(...later.map(askRow));
+  $('laterTitle').hidden = !later.length;
+  $('askCard').hidden = !list.length && !$('askMsg').textContent;
+}
+function askRow(a) {
+  const li = make('li'), text = make('span', a.text), acts = make('div', '', 'acts'); text.lang = 'hi';
+  const p = askedPhrase(a), r = phraseToMelody(p.text, { splits: p.splits });
+  const n = r.ok ? r.words.flatMap((w) => w.syllables).length : 0;
+  const button = (key, fn, cls) => { const b = make('button', txt(key), cls); b.onclick = fn; acts.append(b); };
+  button('ask_hear', () => hearTune(p), 'secondary');
+  button('ask_approve', () => approve(a, p));
+  button('ask_change', () => {
+    openPhrase(p); editing = null; changing = a.id; $('pack').value = 'mine'; renderSaved(); showResult();
+    $('msg').textContent = txt('ask_changing'); $('phrase').focus();
+  }, 'secondary');
+  if (a.status === 'waiting') button('ask_not_yet', () => { stop(); storeAsks(notYet(asks(), a.id)); $('askMsg').textContent = ''; renderAsks(); }, 'secondary');
+  else button('delete', () => { stop(); storeAsks(removeAsk(asks(), a.id)); $('askMsg').textContent = ''; renderAsks(); }, 'secondary');
+  li.append(text, make('small', txt('ask_info', { n, date: a.asked }), 'small'), acts);
+  return li;
+}
+// Play the tune of a request without opening it, so the phrase on screen is left alone.
+function hearTune(p) {
+  const r = phraseToMelody(p.text, { ...settings(), splits: p.splits, melodyMode: p.melody });
+  if (!r.ok) return;
+  const all = r.words.flatMap((w) => w.syllables);
+  if (p.flips.length === all.length) all.forEach((s, i) => { if (p.flips[i]) s.pitch = p.flips[i]; });
+  startSound();
+  playBeats({ line: buildTimeline(r.words, settings()), tap: false, ...singSound() }, stop);
+}
+// Save the phrase for this patient, tick it for home practice if there is room, and close the
+// request. Gives back what to tell the therapist.
+function approve(a, phrase) {
+  stop();
+  const mine = loadPack('mine').filter((p) => p.text !== phrase.text);
+  if (!storePack('mine', [phrase, ...mine])) { $('askMsg').textContent = txt('save_failed'); return false; }
+  changeHome('mine', phrase.text, phrase);
+  const r = tickPhrase(homeList(), phrase);
+  if (r.ok) storeHome(r.list);
+  storeAsks(removeAsk(asks(), a.id)); closeAsk(phrase.text);
+  $('askMsg').textContent = txt(r.ok ? 'ask_approved' : 'ask_approved_full', { phrase: phrase.text });
+  renderSaved(); renderSteps(); return true;
+}
+// Save was pressed after Change: approve the phrase as it is now.
+function saveChanged() {
+  const a = asks().find((x) => x.id === changing);
+  if (!a) { changing = null; savePhrase(); return; } // it was closed in the meantime: an ordinary save
+  if (!approve(a, phraseOnScreen())) { $('saveMsg').textContent = txt('save_failed'); return; }
+  changing = null; $('msg').textContent = ''; $('saveMsg').textContent = $('askMsg').textContent;
+}
+$('asksOpen').onclick = () => { stop(); $('askMsg').textContent = ''; renderAsks(); go('phrases'); };
 
 // ---- patients on this device ---------------------------------------------------------
 // One device can hold several patients. Each has a short code, never a name, and its own level,
@@ -567,7 +643,7 @@ function renderPatients() {
   $('patientPick').value = who; $('patientDelete').hidden = patients.length < 2;
 }
 function switchPatient(id) {
-  stop(); $('homeMsg').textContent = ''; who = id; write(WHO_KEY, id); progress = loadProgress(); undoTo = null;
+  stop(); $('homeMsg').textContent = $('askMsg').textContent = ''; editing = changing = null; who = id; write(WHO_KEY, id); progress = loadProgress(); undoTo = null;
   prepareLevel(); renderPatients(); renderSaved(); renderSteps(); showToday();
 }
 $('patientPick').onchange = () => switchPatient($('patientPick').value);
@@ -582,7 +658,7 @@ $('patientAdd').onclick = () => {
 $('patientDelete').onclick = () => {
   const p = patients.find((x) => x.id === who);
   if (!confirm(txt('patient_delete_ask', { code: p.code }))) return;
-  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY, HOME_KEY, HOME_DATE_KEY, HOME_ON_KEY].forEach((k) => localStorage.removeItem(own(k)));
+  [PROGRESS_KEY, SESSIONS_KEY, LOG_KEY, MINE_KEY, HOME_KEY, HOME_DATE_KEY, HOME_ON_KEY, ASKS_KEY].forEach((k) => localStorage.removeItem(own(k)));
   if (who === '1') { storePack('mine', []); localStorage.removeItem('remi.progress.v1'); }
   patients = patients.filter((x) => x.id !== who); write(PATIENTS_KEY, patients); switchPatient(patients[0].id);
 };
@@ -651,7 +727,8 @@ function prepareLevel() {
 // The phrases for the next session: those not used lately come first, then the longest unused.
 function phrasesInSet() {
   const set = $('set').value, list = set === 'all' ? PACKS.flatMap(loadPack) : loadPack(set);
-  return list.filter((p, i) => list.findIndex((q) => q.text === p.text) === i);
+  // Leave out phrases still waiting for approval, even if a starter pack has the same words.
+  return list.filter((p, i) => list.findIndex((q) => q.text === p.text) === i && !isAsked(p.text));
 }
 function lastUsed(text) { return savedSessions().findLastIndex((s) => (s.phrases || []).includes(text)); }
 function isRecent(text) { const at = lastUsed(text); return at >= 0 && at >= savedSessions().length - RECENT; }
@@ -969,7 +1046,7 @@ function showPatient() { applyWords(); showWordsToggle(); go('phrases'); documen
 // view shows the one phrase the therapist had open.
 let homeAt = null;
 function openPatient() {
-  stop(); editing = null;
+  stop(); editing = changing = null;
   if (homeList().length) openHome(0); else { homeAt = null; rememberView(); }
   showPatient();
 }
@@ -997,6 +1074,8 @@ $('toPatient').onclick = () => {
   const ready = current || homeList().length;
   $('homeMsg').textContent = !homeOn() ? txt('home_first') : ready ? '' : txt('need_phrase');
   if (!homeOn() || !ready) return;
+  // With nothing ticked, the phrase on screen would open. Not if it is still waiting for approval.
+  if (!homeList().length && (changing !== null || isAsked(current.text))) { $('homeMsg').textContent = txt('ask_first'); return; }
   if (pin) openPatient(); else setPin(openPatient);
 };
 $('showWords').checked = read(WORDS_KEY) === true; // off: the chapter says not to add written words
@@ -1010,8 +1089,59 @@ $('wordsToggle').onclick = () => { document.body.classList.toggle('noWords'); sh
 $('changePin').onclick = () => setPin(() => { $('viewMsg').textContent = txt('pin_saved'); });
 $('toTherapist').onclick = () => askPin(txt('pin_title'), (typed) => {
   if (typed !== pin) return txt('pin_wrong');
-  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient', 'several'); applyWords(); return '';
+  stop(); write(VIEW_KEY, null); document.body.classList.remove('patient', 'several'); applyWords();
+  renderSaved(); renderSteps(); return ''; // new requests may be waiting
 });
+
+// ---- phrases the patient asks for: the patient's side ------------------------------------
+// A full screen over home practice. Phrases here are spoken, never sung, because their tune is not
+// approved yet. Nothing is sent anywhere: the request waits on this device for the therapist.
+let askPack = null, askAt = 0; // the starter pack and the phrase being listened to
+function showAsk(part) { // part is askStart, askType, askTopics, askHear or askDone
+  stop(); document.body.classList.add('asking');
+  document.querySelectorAll('#ask .part').forEach((el) => { el.hidden = el.id !== part; });
+  $('ask').scrollTop = 0;
+}
+function closeAskScreen() { stop(); document.body.classList.remove('asking'); scrollTo(0, 0); }
+$('askOpen').onclick = () => { $('askError').textContent = ''; showAsk('askStart'); };
+$('askBack').onclick = $('askFinish').onclick = closeAskScreen;
+$('askTypeOpen').onclick = () => { showAsk('askType'); $('askText').focus(); };
+$('askTopicsOpen').onclick = $('askTopicChange').onclick = () => {
+  // Leave out a topic if the therapist has deleted all its phrases.
+  document.querySelectorAll('#askTopics button').forEach((b) => { b.hidden = !loadPack(b.dataset.pack).length; });
+  showAsk('askTopics');
+};
+
+// Save a request and show one calm screen, whatever happened.
+function sendAsk(text) {
+  const approved = [...loadPack('mine'), ...homeList(), current, progress.phrase].filter(Boolean).map((p) => p.text);
+  const r = addAsk(asks(), text, dayKey(new Date()), approved);
+  const result = r.result === 'added' && !storeAsks(r.list) ? 'failed' : r.result;
+  document.querySelectorAll('#askDone p').forEach((el) => { el.hidden = el.dataset.result !== result; });
+  if (result === 'added' || result === 'known') $('askText').value = '';
+  showAsk('askDone');
+}
+$('askSend').onclick = () => {
+  const r = phraseToMelody($('askText').value);
+  if (!r.ok) { $('askError').textContent = `${ERROR_MESSAGES[r.error].hi} · ${ERROR_MESSAGES[r.error].en}`; return; }
+  $('askError').textContent = ''; sendAsk($('askText').value);
+};
+$('askText').oninput = () => { $('askError').textContent = ''; };
+
+function hearAsk() {
+  const text = loadPack(askPack)[askAt].text;
+  // Without a Hindi voice, show the words so someone in the family can read them out.
+  $('askWords').textContent = hindiVoice ? '' : text; $('askHearAgain').hidden = !hindiVoice;
+  stop(); if (hindiVoice) { startSound(); saySentence(text, stop); }
+}
+function moveAsk(by) { askAt = movePlace(askAt, by, loadPack(askPack).length); hearAsk(); }
+document.querySelectorAll('#askTopics button').forEach((b) => { b.onclick = () => {
+  askPack = b.dataset.pack; askAt = 0; showAsk('askHear'); hearAsk();
+}; });
+$('askHearAgain').onclick = hearAsk;
+$('askPrev').onclick = () => moveAsk(-1);
+$('askNext').onclick = () => moveAsk(1);
+$('askThis').onclick = () => sendAsk(loadPack(askPack)[askAt].text);
 
 // After a reload, go back to the patient view if that is where we were.
 function restoreView() {
@@ -1126,11 +1256,11 @@ function go(name) {
   });
   scrollTo(0, 0);
 }
-document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { stop(); go(b.dataset.go); }; });
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { stop(); $('askMsg').textContent = ''; renderAsks(); go(b.dataset.go); }; });
 
 ['मुझे पानी चाहिए', 'नमस्ते', 'मुझे बैठना है'].forEach((text) => {
   const b = make('button', text);
-  b.onclick = () => { editing = null; $('phrase').value = text; convert(); showResult(); };
+  b.onclick = () => { editing = changing = null; $('phrase').value = text; convert(); showResult(); };
   $('examples').append(b);
 });
 
@@ -1158,7 +1288,7 @@ function showLanguage() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = txt(el.dataset.t); });
   $('lang').textContent = lang === 'hi' ? 'English' : 'हिन्दी'; // the button names the other language
-  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('sessionMsg').textContent = $('homeMsg').textContent = $('stepMsg').textContent = $('splitMsg').textContent = '';
+  $('msg').textContent = $('saveMsg').textContent = $('viewMsg').textContent = $('logMsg').textContent = $('sessionMsg').textContent = $('homeMsg').textContent = $('askMsg').textContent = $('stepMsg').textContent = $('splitMsg').textContent = '';
   if ($('noteBox').open) $('noteBox').close();
   pickVoice(); renderSaved(); renderSteps(); showToday();
 }

@@ -1,5 +1,6 @@
-// Tests for the home practice list. Run with: node test-requests.mjs
-import { HOME_LIMIT, isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange } from './requests.js';
+// Tests for the home practice list and phrase requests. Run with: node test-requests.mjs
+import { HOME_LIMIT, isTicked, tickPhrase, untickPhrase, updatePhrase, movePlace, isTimeToChange,
+  ASK_LIMIT, addAsk, waitingAsks, notYet, removeAsk, tidyText } from './requests.js';
 
 let bad = 0, count = 0;
 function check(name, got, want) {
@@ -33,5 +34,20 @@ check('reminder after 7 days, not 6', [isTimeToChange('2026-12-22', '2026-12-28'
 check('reminder across a new year', isTimeToChange('2026-12-28', '2027-01-04'), true);
 check('no date saved: no reminder', isTimeToChange(null, '2026-12-28'), false);
 
-console.log(`\n${count - bad} of ${count} home practice checks pass`);
+// Phrases a patient asks for
+const ask = (list, text, approved = []) => addAsk(list, text, '2026-12-28', approved);
+const one = ask([], ' चाय  दो। ').list;
+check('a request is tidied and waits, without saying who asked', one, [{ id: 1, text: 'चाय दो', asked: '2026-12-28', status: 'waiting' }]);
+check('the same words are not added twice', ask(one, 'चाय दो'), { result: 'known', list: one });
+check('nor after Not yet', ask(notYet(one, 1), 'चाय दो.').result, 'known');
+check('nor if already approved', ask([], 'पानी दो', ['पानी दो']), { result: 'known', list: [] });
+let ten = []; for (let i = 0; i < ASK_LIMIT; i++) ten = ask(ten, 'क' + 'ा'.repeat(i)).list;
+check('ten can wait', [ASK_LIMIT, waitingAsks(ten).length], [10, 10]);
+check('the eleventh cannot', ask(ten, 'नया'), { result: 'full', list: ten });
+check('Not yet makes room and keeps the request', [ask(notYet(ten, 3), 'नया').result, notYet(ten, 3).length], ['added', 10]);
+check('ids are never shared', new Set(ask(removeAsk(ten, 4), 'नया').list.map((a) => a.id)).size, 10);
+check('remove', removeAsk(one, 1), []);
+check('tidying leaves the words alone', tidyText('मुझे पानी चाहिए'), 'मुझे पानी चाहिए');
+
+console.log(`\n${count - bad} of ${count} home practice and request checks pass`);
 if (bad) process.exitCode = 1;
