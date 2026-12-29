@@ -175,6 +175,19 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = pickVoice; // phones load voices late
 
+// ऐ before य sounds wrong when the voice says one syllable at a time: भै already ends in the "y" sound
+// that starts या, so it comes out twice. The tiles and the tune do not change, only what is said:
+//   भैया, मैया (ै then या): said as one word, भइया, across both beats. The tone carries the tune.
+//   तैयार (ै then another य): the first syllable is said as तय.
+// Both were chosen by ear. Gives back { text, beats }, or null if the beat before already said it.
+function sayAs(line, k) {
+  const t = line[k], aiYa = (x, y) => x && y && x.word === y.word && x.text.endsWith('ै') && y.text.startsWith('य');
+  if (aiYa(line[k - 1], t) && t.text === 'या') return null;
+  if (!aiYa(t, line[k + 1])) return { text: t.text, beats: 1 };
+  const start = t.text.slice(0, -1);
+  return line[k + 1].text === 'या' ? { text: start + 'इया', beats: 2 } : { text: start + 'य', beats: 1 };
+}
+
 // Give the voice something to say. onStart runs when it really begins, onEnd when it finishes.
 let utterance = null; // kept here because some browsers lose the events otherwise
 function speak(text, { pitch = 1, rate = 1, volume = 1 }, onStart, onEnd) {
@@ -217,7 +230,7 @@ function startSound() {
 function playBeats({ line, voice, tones, tap, volume = () => 1, flat = false }, done) {
   const mine = run;
   const useVoice = voice && hindiVoice, toneVolume = useVoice ? 0.08 : 0.25; // softer under a voice
-  const speaksAt = (k) => useVoice && k < line.length && volume(k) > 0; // is there a syllable to say on beat k?
+  const speaksAt = (k) => useVoice && k < line.length && volume(k) > 0 && sayAs(line, k) !== null; // is there a syllable to say on beat k?
   const semitones = 12 * Math.log2(Math.max(...line.map((t) => t.freqHz)) / settings().lowHz);
   let voiceBusy = false, whenVoiceEnds = null;
 
@@ -251,14 +264,16 @@ function playBeats({ line, voice, tones, tap, volume = () => 1, flat = false }, 
       start();
     };
     voiceBusy = true;
-    speak(t.text, {
-      pitch: t.pitch === 'H' && !flat ? Math.pow(2, semitones / 12) : 1,
-      rate: Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))), volume: volume(k),
+    const say = sayAs(line, k), high = t.pitch === 'H' && !flat ? semitones : 0;
+    speak(say.text, {
+      pitch: Math.pow(2, high / say.beats / 12), // a word across two beats stays between the two notes
+      rate: say.beats > 1 ? Math.max(0.55, Math.min(1.1, 0.65 / (t.durMs / 1000))) : Math.max(0.5, Math.min(1.4, 1.1 / (t.durMs / 1000))),
+      volume: volume(k),
     }, onStart, end);
     // Some phones never report when the voice starts or ends. Then carry on by the clock,
     // and wait less next time.
-    later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs - 50); } }, startWait);
-    later(end, startWait + t.durMs + 2000);
+    later(() => { if (!started) { startWait = 250; start(); later(end, t.durMs * say.beats - 50); } }, startWait);
+    later(end, startWait + t.durMs * say.beats + 2000);
   }
   prepare(0);
 }
@@ -285,7 +300,7 @@ function finish() {
   playing = false; document.body.classList.remove('playing');
 }
 // Stop everything, including waits, and take the sign down.
-function stop() { finish(); $('sign').hidden = true; document.body.classList.remove('noTap'); }
+function stop() { finish(); $('sign').hidden = true; showAbout(null); document.body.classList.remove('noTap'); }
 
 // ---- playing the tune by itself ------------------------------------------------------
 // Used when no step is running. The three fade levels belong here and are not part of the steps.
@@ -316,6 +331,7 @@ const SIGNS = {
   humIt: ['चिकित्सक: आप गुनगुनाएँ', 'Therapist: you hum'],
   saySong: ['चिकित्सक: लय में बोलें, गाएँ नहीं', 'Therapist: say this in speech-song'],
   askAloud: ['चिकित्सक: यह सवाल बोलकर पूछें', 'Therapist: ask this aloud'],
+  question: ['सवाल सुनिए', 'Listen to the question'],
   askOwn: ['चिकित्सक: इस वाक्य के बारे में एक सवाल पूछें', 'Therapist: ask a question about the phrase'],
 };
 // name is the main sign. tap adds the left hand line. question is shown as typed.
@@ -326,6 +342,17 @@ function showSign(name, { tap = false, question = '' } = {}) {
   $('signTap').textContent = tap ? SIGNS.tap.join(' · ') : '';
   document.body.classList.toggle('noTap', !tap);
   $('sign').hidden = false;
+}
+
+// In a question step the tiles still show the phrase, not the question, so say so. In II.4 the phrase
+// is the answer. In the other steps any fitting answer counts, so it is only what the question is about.
+const ABOUT = {
+  answer: ['जवाब', 'Answer'],
+  about: ['सवाल इस वाक्य के बारे में है', 'The question is about this phrase'],
+};
+function showAbout(name) {
+  document.body.classList.toggle('questionStep', !!name); $('askAbout').hidden = !name;
+  if (name) { const [hi, en] = ABOUT[name]; $('askAbout').children[0].textContent = hi; $('askAbout').children[1].textContent = en; }
 }
 
 // "Speech-song" keeps the slow rhythm and stress of the tune, but the pitch moves as in speech. So
@@ -356,11 +383,12 @@ function playPart(part, done) {
     return;
   }
   if (part.do === 'ask') {
+    showAbout(part.text === 'fromPhrase' || part.text === 'wider' ? 'about' : 'answer');
     const list = { fromPhrase: current.questions, wider: current.wider }[part.text];
     const question = list ? list[questionTurn++ % list.length] : part.text; // undefined if there are none
     if (!question) { showSign('askOwn'); hold(); return; }                 // never make one up
     if (!hasVoice()) { showSign('askAloud', { question }); hold(); return; }
-    showSign('listen', { question });
+    showSign('question', { question });
     const sung = part.sung && phraseToMelody(question, { ...settings(), melodyMode: current.melody });
     // A sung question the engine cannot read, such as one with numbers, is spoken instead.
     if (sung && sung.ok) playBeats({ line: sung.timeline, voice: true, tones: singSound().tones, tap: false }, done);
@@ -369,6 +397,7 @@ function playPart(part, done) {
   }
 
   // hum, sing, speechsong or speak
+  showAbout(null);
   showSign(part.who === 'app' ? 'listen' : 'together', { tap });
   if (part.do === 'speak') {
     if (hasVoice()) saySentence(current.text, done); else { showSign('sayAloud'); hold(); }
