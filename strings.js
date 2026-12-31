@@ -13,6 +13,8 @@ export const TEXT = {
   convert: ['Make the tune', 'धुन बनाएँ'],
   examples: ['Examples', 'उदाहरण'],
   demo: ['Demo screen', 'डेमो स्क्रीन'],
+  practise_now: ['Practise this now', 'अभी अभ्यास करें'],
+  approve_first: ['A patient asked for this phrase. Approve it first.', 'यह वाक्य मरीज़ ने माँगा है। पहले इसे मंज़ूर करें।'],
   save: ['Save', 'सहेजें'],
   flip_hint: ['Tap a syllable to switch it between high and low.', 'किसी अक्षर को छूकर ऊँचा या नीचा करें।'],
   split_title: ['Change how a word is split', 'शब्द का बँटवारा बदलें'],

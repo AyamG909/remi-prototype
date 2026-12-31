@@ -55,6 +55,19 @@ function convert() {
 // Bring the tune into view; on a phone it can start below the edge of the screen.
 function showResult() { if (current) $('result').scrollIntoView({ block: 'start' }); }
 
+// Show the phrase turning into its tune: the syllables stand in a flat line, then rise or fall to
+// their notes one by one. Only for show: Play works at any moment and ends it.
+let revealTimer = null;
+function reveal() {
+  endReveal();
+  if (!current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const tiles = $('words').querySelectorAll('.syl');
+  tiles.forEach((el, i) => el.style.setProperty('--i', i));
+  $('words').classList.add('reveal');
+  revealTimer = setTimeout(endReveal, 700 + tiles.length * 220 + 500); // matches style.css
+}
+function endReveal() { clearTimeout(revealTimer); $('words').classList.remove('reveal'); }
+
 // The notes the therapist flipped by hand, in order: 'H', 'L', or null if not flipped.
 function flippedNotes() { return current.words.flatMap((w) => w.syllables).map((s) => s.manual || null); }
 
@@ -167,6 +180,26 @@ function tone(freq, startSec, durSec, vol) {
   o.connect(g).connect(ctx.destination); o.start(startSec); o.stop(startSec + durSec);
 }
 
+// A hum, for Level I: a soft "mmm" on each beat, sliding from the note before. A voice has many
+// overtones, which a plain tone lacks; they also let a small phone speaker play these low notes.
+const HUM = [1, 0.7, 0.42, 0.2, 0.1, 0.06, 0.035, 0.02]; // how strong each overtone is, chosen by ear
+function hum(freq, from, startSec, durSec, vol) {
+  const o = ctx.createOscillator(), g = ctx.createGain(), soft = ctx.createBiquadFilter();
+  const wobble = ctx.createOscillator(), depth = ctx.createGain(), end = startSec + durSec;
+  o.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(HUM.length + 1), new Float32Array([0, ...HUM])));
+  o.frequency.setValueAtTime(from, startSec);
+  o.frequency.exponentialRampToValueAtTime(freq, startSec + 0.09);
+  wobble.frequency.value = 5; depth.gain.setValueAtTime(0, startSec); // a slight wobble once the note has settled
+  depth.gain.setValueAtTime(0, startSec + Math.min(0.3, durSec / 2)); depth.gain.linearRampToValueAtTime(freq * 0.006, end);
+  soft.type = 'lowpass'; soft.frequency.value = 1100;
+  g.gain.setValueAtTime(0, startSec);
+  g.gain.linearRampToValueAtTime(vol, startSec + Math.min(0.09, durSec / 4));
+  g.gain.linearRampToValueAtTime(vol * 0.8, startSec + durSec * 0.8);
+  g.gain.linearRampToValueAtTime(0, startSec + durSec * 0.98);
+  wobble.connect(depth).connect(o.frequency); o.connect(soft).connect(g).connect(ctx.destination);
+  o.start(startSec); wobble.start(startSec); o.stop(end); wobble.stop(end);
+}
+
 let hindiVoice = null;
 function pickVoice() {
   const voices = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
@@ -213,7 +246,7 @@ function later(fn, ms) {
 let voiceWoken = false;
 function startSound() {
   stop();
-  playing = true; document.body.classList.add('playing');
+  endReveal(); playing = true; document.body.classList.add('playing');
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === 'suspended') ctx.resume();
   // Some phones only let the voice speak later if it was first used during a tap.
@@ -226,8 +259,8 @@ function startSound() {
 //   line    the beats, from buildTimeline
 //   voice   say each syllable?      tones   play each note?      tap   show the tap marks?
 //   volume  how loud beat k is, from 1 (full) to 0 (silent)
-//   flat    leave the voice at its own pitch (speech-song)?
-function playBeats({ line, voice, tones, tap, volume = () => 1, flat = false }, done) {
+//   flat    leave the voice at its own pitch (speech-song)?      humming  hum the notes instead of plain tones?
+function playBeats({ line, voice, tones, tap, volume = () => 1, flat = false, humming = false }, done) {
   const mine = run;
   const useVoice = voice && hindiVoice, toneVolume = useVoice ? 0.08 : 0.25; // softer under a voice
   const speaksAt = (k) => useVoice && k < line.length && volume(k) > 0 && sayAs(line, k) !== null; // is there a syllable to say on beat k?
@@ -238,7 +271,8 @@ function playBeats({ line, voice, tones, tap, volume = () => 1, flat = false }, 
   function beat(k) {
     const t = line[k], began = performance.now();
     if (tap) $('words').querySelectorAll('.syl').forEach((e) => e.classList.toggle('now', +e.dataset.idx === k));
-    if (tones && volume(k) > 0) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000, toneVolume * volume(k));
+    if (humming && tones && volume(k) > 0) hum(t.freqHz, line[Math.max(0, k - 1)].freqHz, ctx.currentTime + 0.01, t.durMs / 1000, 0.32 * volume(k));
+    else if (tones && volume(k) > 0) tone(t.freqHz, ctx.currentTime + 0.01, t.durMs / 1000, toneVolume * volume(k));
     const finished = () => { clearTapMark(); done(); };
     const next = () => (k + 1 < line.length ? prepare(k + 1) : later(finished, began + t.durMs + 100 - performance.now()));
     const speaksNext = speaksAt(k + 1), last = k + 1 === line.length;
@@ -410,7 +444,7 @@ function playPart(part, done) {
   const volume = song ? (k) => fading(k) * (line[k].pitch === 'H' ? 1 : SONG_SOFT) : fading;
   if (song && !hasVoice()) showSign('saySong', { tap });
   else if (selfSinging() && part.who === 'app') showSign(part.do === 'hum' ? 'humIt' : 'singIt', { tap });
-  const sound = selfSinging() ? { voice: false, tones: false } : song ? { voice: true, tones: false, flat: true } : part.do === 'hum' ? { voice: false, tones: true } : singSound();
+  const sound = selfSinging() ? { voice: false, tones: false } : song ? { voice: true, tones: false, flat: true } : part.do === 'hum' ? { voice: false, tones: true, humming: true } : singSound();
   playBeats({ line, tap, volume, ...sound }, done);
 }
 
@@ -766,9 +800,17 @@ function pickPhrases() {
   return list.slice(0, +$('count').value || list.length);
 }
 
-function startSession() {
-  stop();
+// first is a phrase to begin with ("Practise this now"). A phrase left unfinished then comes second,
+// from the start of the level.
+function startSession(first = null) {
+  stop(); endReveal();
+  const open = progress.phrase;
+  if (first && !(open && open.text === first.text)) { progress.place = firstPlace(levelNow()); progress.phrase = first; }
   const list = pickPhrases().filter((p) => !(progress.phrase && p.text === progress.phrase.text));
+  if (first) {
+    if (open && open.text !== first.text) { const at = list.findIndex((p) => p.text === open.text); if (at >= 0) list.splice(at, 1); list.unshift(open); }
+    list.length = Math.min(list.length, Math.max(0, +$('count').value - 1)); // the count includes the first phrase
+  }
   if (!list.length && !progress.phrase) { $('stepMsg').textContent = txt('set_empty'); return; }
   const level = levelNow();
   progress.queue = list; progress.total = list.length + (progress.phrase ? 1 : 0); progress.running = true;
@@ -927,7 +969,7 @@ $('auto').checked = read(AUTO_KEY) !== false;
 $('auto').onchange = () => write(AUTO_KEY, autoPlay());
 $('self').checked = read(SELF_KEY) === true;
 $('self').onchange = () => write(SELF_KEY, $('self').checked);
-$('sessionStart').onclick = startSession;
+$('sessionStart').onclick = () => startSession();
 $('sessionEnd').onclick = $('doneEnd').onclick = endSession;
 $('scoreYes').onclick = () => scoreTry('yes');
 $('scoreCue').onclick = () => scoreTry('cue');
@@ -1289,7 +1331,7 @@ document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { sto
 
 ['मुझे पानी चाहिए', 'नमस्ते', 'मुझे बैठना है'].forEach((text) => {
   const b = make('button', text);
-  b.onclick = () => { editing = changing = null; $('phrase').value = text; convert(); showResult(); };
+  b.onclick = () => { editing = changing = null; $('phrase').value = text; convert(); showResult(); reveal(); };
   $('examples').append(b);
 });
 
@@ -1299,7 +1341,7 @@ function inDemo() { return document.body.classList.contains('demo'); }
 function openDemo() {
   if (!current) { editing = null; $('phrase').value = 'मुझे पानी चाहिए'; build({ text: 'मुझे पानी चाहिए' }); }
   go('phrases');
-  document.body.classList.add('demo');
+  document.body.classList.add('demo'); reveal();
   // Full screen hides the browser's own bars. Some phones do not allow it, which is fine.
   try { document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not supported */ }
 }
@@ -1334,8 +1376,14 @@ function showExample() {
   });
 }
 
-$('convert').onclick = () => { convert(); showResult(); };
+$('convert').onclick = () => { convert(); showResult(); reveal(); };
 $('demo').onclick = openDemo;
+$('practiseNow').onclick = () => {
+  if (!current || $('phrase').value !== current.text) convert(); // the text changed since the last Convert
+  if (!current || !levelNow()) return;
+  if (isAsked(current.text.trim())) { $('saveMsg').textContent = txt('approve_first'); return; } // nothing is practised before approval
+  const phrase = phraseOnScreen(); go('practice'); startSession(phrase);
+};
 $('play').onclick = () => { if (playing) stop(); else play(); };
 $('firstSound').onclick = playFirstSound;
 $('fade').onchange = () => { if (!current) return; stop(); current.fade = $('fade').value; $('saveMsg').textContent = ''; render(); };
